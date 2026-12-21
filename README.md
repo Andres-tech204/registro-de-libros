@@ -19,6 +19,18 @@ npm run lint       # linter (Biome); los avisos también hacen fallar el comando
 
 El puerto se configura con la variable `PORT` (por defecto `3000`).
 
+## Documentación interactiva
+
+Con el servidor en marcha, abre **http://localhost:3000/docs** en el navegador. Es la forma más cómoda de probar la API:
+Swagger UI lista todos los endpoints con sus campos, ejemplos y errores posibles, y con **Try it out → Execute**
+envía la petición al propio servidor y muestra la respuesta, sin terminal ni problemas de comillas.
+
+- `GET /docs`: página de Swagger UI. Funciona sin conexión a internet: todos sus recursos los sirve la propia API.
+- `GET /openapi.json`: documento OpenAPI 3.1, importable en Postman, Insomnia o generadores de clientes.
+
+Los esquemas de las peticiones se generan a partir de la misma validación que usa la API, y los tests comprueban
+que cada respuesta real coincide con lo documentado.
+
 ## Modelo
 
 **Libro**
@@ -56,6 +68,8 @@ Cualquier campo no reconocido en el cuerpo de una petición se rechaza con 400.
 | `PATCH`  | `/sagas/{id}`         | Actualizar saga                                    | 200   |
 | `DELETE` | `/sagas/{id}`         | Borrar saga (sus libros quedan sin saga)           | 204   |
 | `GET`    | `/sagas/{id}/books`   | Libros de la saga por `order` ascendente           | 200   |
+| `GET`    | `/docs`               | Documentación interactiva (Swagger UI)             | 200   |
+| `GET`    | `/openapi.json`       | Documento OpenAPI 3.1                              | 200   |
 
 ## Reglas
 
