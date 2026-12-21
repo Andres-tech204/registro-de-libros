@@ -1,0 +1,34 @@
+{
+  "name": "books-sagas-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API REST en memoria para registrar libros y sagas",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint --error-on-warnings ."
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@types/semver": "^7.8.0",
+    "@types/supertest": "^7.2.1",
+    "semver": "^7.8.6",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
