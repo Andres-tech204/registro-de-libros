@@ -6,11 +6,11 @@ Define la capa de acceso a datos de la interfaz: un contrato único con todas la
 ## Requirements
 
 ### Requirement: Operaciones del cliente
-El cliente SHALL ofrecer operaciones asíncronas equivalentes a la API: listar, obtener, crear, actualizar y borrar libros; listar, obtener, crear, actualizar y borrar sagas; listar los libros de una saga; asignar un libro a una saga con un orden y sacarlo de su saga. Los libros y sagas devueltos SHALL tener la misma forma que en la API.
+El cliente SHALL ofrecer operaciones asíncronas equivalentes a la API: listar, obtener, crear, actualizar y borrar libros; listar, obtener, crear, actualizar y borrar sagas; listar los libros de una saga; asignar un libro a una saga con un orden y sacarlo de su saga; y registrar, modificar y borrar lecturas de un libro. Los libros (con sus lecturas) y sagas devueltos SHALL tener la misma forma que en la API.
 
 #### Scenario: Crear y leer un libro
 - **WHEN** se crea un libro con título "Dune" y autor "Frank Herbert" y después se listan los libros
-- **THEN** la lista contiene un libro con ese título y autor, `status` igual a `por_leer`, `sagaId` y `order` a `null`
+- **THEN** la lista contiene un libro con ese título y autor, `status` igual a `por_leer`, `sagaId` y `order` a `null` y `readings` vacío
 
 #### Scenario: Libros de una saga en orden
 - **WHEN** se asignan a una saga libros con órdenes 2, 1 y 1.5 y se listan los libros de la saga
@@ -20,8 +20,16 @@ El cliente SHALL ofrecer operaciones asíncronas equivalentes a la API: listar, 
 - **WHEN** se borra una saga que tiene libros
 - **THEN** los libros siguen existiendo con `sagaId` y `order` a `null`
 
+#### Scenario: Leer y releer un libro
+- **WHEN** se registra una lectura terminada con nota 7, se empieza otra lectura y se termina con nota 9
+- **THEN** cada operación devuelve el libro actualizado, y al final tiene dos lecturas terminadas con notas 7 y 9, `status` igual a `leido` y `rating` igual a 9
+
+#### Scenario: Borrar una lectura
+- **WHEN** se borra la única lectura de un libro
+- **THEN** la operación devuelve el libro con `readings` vacío y `status` igual a `por_leer`
+
 ### Requirement: Errores del cliente
-Cuando una operación incumpla una regla, el cliente SHALL rechazar la promesa con un error que tenga `code`, `message` y, para errores de validación, `details`. Los valores de `code` SHALL ser los mismos que devuelve la API en la misma situación (`VALIDATION_ERROR`, `NOT_FOUND`, `STANDALONE_BOOK`, `BOOK_IN_SAGA`, `ALREADY_IN_POSITION`, `ORDER_TAKEN`, `NOT_IN_SAGA`). Una operación rechazada no SHALL modificar los datos.
+Cuando una operación incumpla una regla, el cliente SHALL rechazar la promesa con un error que tenga `code`, `message` y, para errores de validación, `details`. Los valores de `code` SHALL ser los mismos que devuelve la API en la misma situación (`VALIDATION_ERROR`, `NOT_FOUND`, `STANDALONE_BOOK`, `BOOK_IN_SAGA`, `ALREADY_IN_POSITION`, `ORDER_TAKEN`, `NOT_IN_SAGA`, `READING_IN_PROGRESS`). Una operación rechazada no SHALL modificar los datos.
 
 #### Scenario: Orden repetido
 - **WHEN** se asigna un libro a una saga con un orden que ya tiene otro libro de esa saga
@@ -34,6 +42,14 @@ Cuando una operación incumpla una regla, el cliente SHALL rechazar la promesa c
 #### Scenario: Sacar de la saga un libro sin saga
 - **WHEN** se saca de su saga un libro que no está en ninguna
 - **THEN** la operación se rechaza con `code` igual a `NOT_IN_SAGA`
+
+#### Scenario: Segunda lectura en curso
+- **WHEN** se empieza una lectura en un libro que ya tiene una en curso
+- **THEN** la operación se rechaza con `code` igual a `READING_IN_PROGRESS` y el libro no cambia
+
+#### Scenario: Lectura inexistente
+- **WHEN** se modifica o borra una lectura con un id que no pertenece al libro
+- **THEN** la operación se rechaza con `code` igual a `NOT_FOUND`
 
 #### Scenario: Error de conexión
 - **WHEN** la implementación HTTP no puede contactar con el servidor
