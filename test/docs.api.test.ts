@@ -22,7 +22,7 @@ describe('GET /openapi.json', () => {
     const doc = (await http().get('/openapi.json')).body as { paths: Record<string, Record<string, unknown>> };
     for (const [path, ops] of Object.entries(doc.paths)) {
       for (const method of Object.keys(ops)) {
-        const url = path.replace('{id}', 'id-inexistente');
+        const url = path.replaceAll(/\{\w+\}/g, 'id-inexistente');
         const res = await http()[method as 'get'](url).send({});
         expect(res.body?.error?.message ?? '', `${method.toUpperCase()} ${path}`).not.toMatch(/Ruta no encontrada/);
       }

@@ -11,6 +11,7 @@ const op = (method: string, path: string) => doc.paths[path][method];
 const EXPECTED = [
   'POST /books', 'GET /books', 'GET /books/{id}', 'PATCH /books/{id}', 'DELETE /books/{id}',
   'PUT /books/{id}/saga', 'DELETE /books/{id}/saga',
+  'POST /books/{id}/readings', 'PATCH /books/{id}/readings/{readingId}', 'DELETE /books/{id}/readings/{readingId}',
   'POST /sagas', 'GET /sagas', 'GET /sagas/{id}', 'PATCH /sagas/{id}', 'DELETE /sagas/{id}', 'GET /sagas/{id}/books',
 ];
 
@@ -30,10 +31,11 @@ describe('documento OpenAPI', () => {
     expect(API_VERSION).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version);
   });
 
-  it('describe exactamente las 13 operaciones de la API', () => {
+  it('describe exactamente las 16 operaciones de la API', () => {
     const documented = Object.entries(doc.paths).flatMap(([path, ops]) =>
       Object.keys(ops as object).map((m) => `${m.toUpperCase()} ${path}`),
     );
+    expect(EXPECTED).toHaveLength(16);
     expect(documented.sort()).toEqual([...EXPECTED].sort());
   });
 
@@ -48,14 +50,30 @@ describe('documento OpenAPI', () => {
 });
 
 describe('esquemas de petición', () => {
-  it('creación de libro: obligatorios, estados, rango de nota y sin campos extra', () => {
+  it('creación de libro: obligatorios, sin estado, nota ni lecturas y sin campos extra', () => {
     const s = schemaOf('BookCreate');
     expect(s.$schema).toBeUndefined();
     expect(s.required.sort()).toEqual(['author', 'title']);
-    expect(s.properties.status.enum).toEqual(['leido', 'leyendo', 'por_leer']);
+    for (const field of ['status', 'rating', 'readings']) expect(Object.keys(s.properties)).not.toContain(field);
+    expect(s.additionalProperties).toBe(false);
+  });
+
+  it.each(['NewReading', 'ReadingChanges'])('esquema de lectura %s: opcionales, fechas, nota, reseña y sin campos extra', (name) => {
+    const s = schemaOf(name);
+    expect(s.required ?? []).toEqual([]);
+    for (const field of ['startedAt', 'finishedAt']) {
+      expect(s.properties[field].anyOf).toContainEqual(expect.objectContaining({ type: 'string', format: 'date' }));
+      expect(s.properties[field].anyOf).toContainEqual({ type: 'null' });
+    }
     expect(s.properties.rating.anyOf).toContainEqual({ type: 'integer', minimum: 1, maximum: 10 });
     expect(s.properties.rating.anyOf).toContainEqual({ type: 'null' });
+    expect(s.properties.review.anyOf).toContainEqual(expect.objectContaining({ type: 'string', maxLength: 10000 }));
+    expect(s.properties.review.anyOf).toContainEqual({ type: 'null' });
     expect(s.additionalProperties).toBe(false);
+  });
+
+  it('al corregir una lectura, finished solo admite true', () => {
+    expect(schemaOf('ReadingChanges').properties.finished).toMatchObject({ const: true });
   });
 
   it('asignación a saga: sagaId y order obligatorios, order > 0', () => {
@@ -99,6 +117,27 @@ describe('respuestas documentadas', () => {
     const r = op('delete', '/books/{id}/saga').responses;
     expect(Object.keys(r).sort()).toEqual(['200', '404', '409']);
     expect(r['409'].description).toContain('NOT_IN_SAGA');
+  });
+
+  it('registrar una lectura documenta 201 con el libro, 400, 404 y 409 READING_IN_PROGRESS', () => {
+    const r = op('post', '/books/{id}/readings').responses;
+    expect(Object.keys(r).sort()).toEqual(['201', '400', '404', '409']);
+    expect(r['201'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/Book' });
+    expect(r['409'].description).toContain('READING_IN_PROGRESS');
+  });
+
+  it('el libro incluye readings con el esquema de lectura', () => {
+    const book = schemaOf('Book');
+    expect(book.required).toContain('readings');
+    expect(book.properties.readings).toMatchObject({ type: 'array', items: { $ref: '#/components/schemas/Reading' } });
+    expect(Object.keys(schemaOf('Reading').properties).sort()).toEqual(
+      ['finished', 'finishedAt', 'id', 'rating', 'review', 'startedAt'],
+    );
+  });
+
+  it('las rutas de lecturas declaran los parámetros id y readingId', () => {
+    const names = op('patch', '/books/{id}/readings/{readingId}').parameters.map((p: { name: string }) => p.name);
+    expect(names).toEqual(['id', 'readingId']);
   });
 
   it.each([

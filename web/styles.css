@@ -60,3 +60,15 @@ ol.saga-books li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4
 .pick { width: 100%; text-align: left; display: grid; gap: 0.2rem; }
 .pick[aria-pressed="true"] { background: var(--selected); border-color: var(--accent); }
 .pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+
+textarea { font: inherit; padding: 0.45rem; border: 1px solid var(--border); border-radius: 6px; width: 100%; min-width: 0; resize: vertical; }
+textarea:focus-visible { outline: 3px solid #7fb69a; outline-offset: 1px; }
+.field .hint.muted { color: var(--muted); }
+.subfields { display: grid; gap: 0.6rem; padding-left: 0.8rem; border-left: 3px solid var(--selected); }
+.subfields[hidden] { display: none; }
+
+ol.readings { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.4rem; }
+ol.readings > li { border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem; display: grid; gap: 0.3rem; }
+ol.readings > li.current { border-color: var(--accent); background: var(--selected); }
+.reading-dates { font-weight: 600; }
+.review { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

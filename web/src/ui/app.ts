@@ -1,14 +1,34 @@
-import type { Book, BookChangesInput, LibraryClient, NewBookInput, Saga } from '../../../src/client/library-client.js';
+import type {
+  Book,
+  BookChangesInput,
+  LibraryClient,
+  NewBookInput,
+  NewReadingInput,
+  Reading,
+  Saga,
+} from '../../../src/client/library-client.js';
 import { createH, type H } from './dom.js';
 import { errorCode, userMessage } from './errors.js';
-import { booksOfSaga, bookSummary, countBooks, nextFreeOrder } from './format.js';
-import { type BookFormValues, bookForm, type FormHandle, type SagaFormValues, sagaForm } from './forms.js';
+import { booksForList, booksOfSaga, bookSummary, countBooks, nextFreeOrder, readingLabel, todayLocal } from './format.js';
+import {
+  type BookFormValues,
+  bookForm,
+  type FormHandle,
+  type InitialReading,
+  type ReadingFormMode,
+  type ReadingFormValues,
+  readingForm,
+  type SagaFormValues,
+  sagaForm,
+} from './forms.js';
 
 export interface AppDeps {
   /** Única vía de acceso a los datos: HTTP hoy, almacenamiento local en la PWA. */
   client: LibraryClient;
   /** Pide confirmación al usuario (window.confirm en el navegador). */
   confirm(message: string): boolean | Promise<boolean>;
+  /** Fecha de hoy (AAAA-MM-DD) para rellenar los formularios de lectura. Por defecto, la del dispositivo. */
+  today?: () => string;
 }
 
 export interface AppHandle {
@@ -33,6 +53,10 @@ interface State {
   editingBook: { id: string; form: FormHandle<BookFormValues> } | null;
   editingSaga: { id: string; form: FormHandle<SagaFormValues> } | null;
   adding: { sagaId: string; selection: Selection[]; error: string } | null;
+  /** Libros con el panel "Lecturas" abierto. */
+  historyOpen: Set<string>;
+  /** Formulario de lectura abierto: `readingId` es null al empezar o registrar una nueva. */
+  readingEdit: { bookId: string; readingId: string | null; form: FormHandle<ReadingFormValues> } | null;
 }
 
 function toNewBook(v: BookFormValues): NewBookInput {
@@ -40,9 +64,19 @@ function toNewBook(v: BookFormValues): NewBookInput {
     title: v.title,
     author: v.author,
     ...(v.year !== null ? { year: v.year } : {}),
-    status: v.status,
-    ...(v.rating !== null ? { rating: v.rating } : {}),
     ...(v.standalone ? { standalone: true } : {}),
+  };
+}
+
+/** Lectura que registrar al crear el libro, o null si queda "Por leer". */
+function toInitialReading(initial: InitialReading): NewReadingInput | null {
+  if (initial.kind === 'none') return null;
+  if (initial.kind === 'start') return initial.startedAt ? { startedAt: initial.startedAt } : {};
+  return {
+    finished: true,
+    ...(initial.finishedAt ? { finishedAt: initial.finishedAt } : {}),
+    ...(initial.rating !== null ? { rating: initial.rating } : {}),
+    ...(initial.review !== null ? { review: initial.review } : {}),
   };
 }
 
@@ -52,17 +86,25 @@ function bookChanges(book: Book, v: BookFormValues): BookChangesInput {
   if (v.title !== book.title) changes.title = v.title;
   if (v.author !== book.author) changes.author = v.author;
   if (v.year !== book.year) changes.year = v.year;
-  if (v.status !== book.status) changes.status = v.status;
-  const currentRating = book.status === 'leido' ? book.rating : null;
-  if (v.status === 'leido' && v.rating !== currentRating) changes.rating = v.rating;
   if (v.standalone !== book.standalone) changes.standalone = v.standalone;
   return changes;
 }
 
 export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHandle> {
   const { client } = deps;
+  const today = deps.today ?? (() => todayLocal());
   const h: H = createH(root.ownerDocument);
-  const state: State = { books: [], sagas: [], loadError: null, loaded: false, editingBook: null, editingSaga: null, adding: null };
+  const state: State = {
+    books: [],
+    sagas: [],
+    loadError: null,
+    loaded: false,
+    editingBook: null,
+    editingSaga: null,
+    adding: null,
+    historyOpen: new Set(),
+    readingEdit: null,
+  };
 
   const globalAlert = h('div', { class: 'alert', role: 'alert' });
   const booksAlert = h('div', { class: 'alert', role: 'alert' });
@@ -73,9 +115,22 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
     h,
     label: 'Añadir libro',
     submitLabel: 'Guardar',
+    initialReading: { today },
     onSubmit: async (values) => {
-      await client.createBook(toNewBook(values));
+      const book = await client.createBook(toNewBook(values));
       newBookForm.reset();
+      booksAlert.textContent = '';
+      // Son dos pasos: si falla la lectura, el libro ya existe y se avisa de cómo completarlo.
+      const reading = toInitialReading(values.initial);
+      if (reading) {
+        try {
+          await client.addReading(book.id, reading);
+        } catch (error) {
+          booksAlert.textContent =
+            `Se añadió «${book.title}», pero no se pudo registrar su lectura: ${userMessage(error)} ` +
+            'Puedes registrarla desde «Lecturas».';
+        }
+      }
       await refresh();
     },
   });
@@ -149,6 +204,7 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
     if (state.editingBook?.id === book.id) {
       return h('li', {}, h('div', { class: 'item-title' }, `Editando «${book.title}»`), state.editingBook.form.element);
     }
+    const open = state.historyOpen.has(book.id);
     return h(
       'li',
       {},
@@ -160,10 +216,167 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
         h('button', { type: 'button', 'aria-label': `Editar «${book.title}»`, onclick: () => startEditingBook(book) }, 'Editar'),
         h(
           'button',
+          {
+            type: 'button',
+            'aria-label': `Lecturas de «${book.title}»`,
+            'aria-expanded': open ? 'true' : 'false',
+            onclick: () => toggleHistory(book),
+          },
+          'Lecturas',
+        ),
+        h(
+          'button',
           { type: 'button', class: 'danger', 'aria-label': `Borrar «${book.title}»`, onclick: () => void deleteBook(book) },
           'Borrar',
         ),
       ),
+      open ? historyPanel(book) : null,
+    );
+  }
+
+  // ---------- Historial de lecturas ----------
+
+  function toggleHistory(book: Book): void {
+    if (state.historyOpen.has(book.id)) {
+      state.historyOpen.delete(book.id);
+      if (state.readingEdit?.bookId === book.id) state.readingEdit = null;
+    } else {
+      state.historyOpen.add(book.id);
+    }
+    render();
+  }
+
+  const READING_FORM_TEXT: Record<ReadingFormMode, { label: string; submit: string }> = {
+    start: { label: 'Empezar a leer', submit: 'Empezar' },
+    finish: { label: 'Terminar la lectura', submit: 'Guardar' },
+    past: { label: 'Registrar lectura anterior', submit: 'Guardar' },
+    edit: { label: 'Editar la lectura', submit: 'Guardar cambios' },
+  };
+
+  /** Abre el formulario de lectura de un libro (solo uno a la vez en toda la página). */
+  function openReadingForm(book: Book, mode: ReadingFormMode, reading?: Reading): void {
+    const text = READING_FORM_TEXT[mode];
+    const form = readingForm({
+      h,
+      mode,
+      reading,
+      today,
+      label: `${text.label}: «${book.title}»`,
+      submitLabel: text.submit,
+      onSubmit: async (values) => {
+        try {
+          await saveReading(book, mode, values, reading);
+        } catch (error) {
+          if (errorCode(error) === 'NOT_FOUND') {
+            state.readingEdit = null;
+            await refresh();
+            booksAlert.textContent = userMessage(error);
+            return;
+          }
+          throw error;
+        }
+        state.readingEdit = null;
+        await refresh();
+      },
+      onCancel: () => {
+        state.readingEdit = null;
+        render();
+      },
+    });
+    state.readingEdit = { bookId: book.id, readingId: reading?.id ?? null, form };
+    render();
+  }
+
+  async function saveReading(book: Book, mode: ReadingFormMode, v: ReadingFormValues, reading?: Reading): Promise<void> {
+    if (mode === 'start') {
+      await client.addReading(book.id, v.startedAt ? { startedAt: v.startedAt } : {});
+    } else if (mode === 'past') {
+      await client.addReading(book.id, { ...v, finished: true });
+    } else if (reading && mode === 'finish') {
+      await client.updateReading(book.id, reading.id, {
+        finished: true,
+        finishedAt: v.finishedAt,
+        rating: v.rating,
+        review: v.review,
+      });
+    } else if (reading) {
+      // Corregir: solo lo que ha cambiado.
+      const changes: Partial<ReadingFormValues> = {};
+      for (const key of ['startedAt', 'finishedAt', 'rating', 'review'] as const) {
+        if (reading.finished || key === 'startedAt') {
+          if (v[key] !== reading[key]) Object.assign(changes, { [key]: v[key] });
+        }
+      }
+      if (Object.keys(changes).length > 0) await client.updateReading(book.id, reading.id, changes);
+    }
+  }
+
+  async function deleteReading(book: Book, reading: Reading): Promise<void> {
+    const what = readingLabel(reading).toLowerCase();
+    if (!(await deps.confirm(`¿Borrar la lectura de «${book.title}» (${what})? Se perderán su nota y su reseña.`))) return;
+    await act(booksAlert, () => client.deleteReading(book.id, reading.id));
+  }
+
+  function readingItem(book: Book, reading: Reading): HTMLElement {
+    if (state.readingEdit?.readingId === reading.id) {
+      return h('li', { class: 'reading' }, state.readingEdit.form.element);
+    }
+    const label = readingLabel(reading);
+    return h(
+      'li',
+      { class: reading.finished ? 'reading' : 'reading current' },
+      h('div', { class: 'reading-dates' }, label),
+      reading.finished
+        ? h('div', { class: 'item-meta' }, reading.rating !== null ? `Nota ${reading.rating}/10` : 'Sin nota')
+        : null,
+      reading.review !== null ? h('p', { class: 'review' }, reading.review) : null,
+      h(
+        'div',
+        { class: 'actions' },
+        reading.finished
+          ? null
+          : h(
+              'button',
+              { type: 'button', class: 'primary', 'aria-label': `Terminar la lectura de «${book.title}»`, onclick: () => openReadingForm(book, 'finish', reading) },
+              'Terminar',
+            ),
+        h(
+          'button',
+          { type: 'button', 'aria-label': `Editar la lectura: ${label}`, onclick: () => openReadingForm(book, 'edit', reading) },
+          'Editar',
+        ),
+        h(
+          'button',
+          { type: 'button', class: 'danger', 'aria-label': `Borrar la lectura: ${label}`, onclick: () => void deleteReading(book, reading) },
+          'Borrar',
+        ),
+      ),
+    );
+  }
+
+  function historyPanel(book: Book): HTMLElement {
+    const inProgress = book.readings.some((r) => !r.finished);
+    const newForm = state.readingEdit?.bookId === book.id && state.readingEdit.readingId === null ? state.readingEdit.form : null;
+    return h(
+      'div',
+      { class: 'box', role: 'group', 'aria-label': `Lecturas de «${book.title}»` },
+      book.readings.length === 0
+        ? h('p', { class: 'empty' }, 'Todavía no hay lecturas. Registra la primera.')
+        : h('ol', { class: 'readings', 'aria-label': `Historial de «${book.title}»` }, ...book.readings.map((r) => readingItem(book, r))),
+      newForm
+        ? newForm.element
+        : h(
+            'div',
+            { class: 'actions' },
+            inProgress
+              ? null
+              : h(
+                  'button',
+                  { type: 'button', class: 'primary', onclick: () => openReadingForm(book, 'start') },
+                  book.readings.length === 0 ? 'Empezar a leer' : 'Releer',
+                ),
+            h('button', { type: 'button', onclick: () => openReadingForm(book, 'past') }, 'Registrar lectura anterior'),
+          ),
     );
   }
 
@@ -175,7 +388,7 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
       booksAlert,
       state.books.length === 0
         ? h('p', { class: 'empty' }, 'Todavía no hay libros. Añade el primero con el formulario de abajo.')
-        : h('ul', { class: 'list', 'aria-label': 'Lista de libros' }, ...state.books.map(bookItem)),
+        : h('ul', { class: 'list', 'aria-label': 'Lista de libros' }, ...booksForList(state.books).map(bookItem)),
       h('h3', {}, 'Añadir libro'),
       newBookForm.element,
     );
@@ -429,6 +642,12 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
     if (state.editingBook && !state.books.some((b) => b.id === state.editingBook?.id)) state.editingBook = null;
     if (state.editingSaga && !state.sagas.some((s) => s.id === state.editingSaga?.id)) state.editingSaga = null;
     if (state.adding && !state.sagas.some((s) => s.id === state.adding?.sagaId)) state.adding = null;
+    for (const id of state.historyOpen) if (!state.books.some((b) => b.id === id)) state.historyOpen.delete(id);
+    const edit = state.readingEdit;
+    if (edit) {
+      const book = state.books.find((b) => b.id === edit.bookId);
+      if (!book || (edit.readingId !== null && !book.readings.some((r) => r.id === edit.readingId))) state.readingEdit = null;
+    }
 
     globalAlert.replaceChildren();
     if (state.loadError) {

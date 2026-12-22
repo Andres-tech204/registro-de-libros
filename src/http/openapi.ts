@@ -3,8 +3,11 @@ import { STATUSES } from '../domain/types.js';
 import {
   assignSagaSchema,
   createBookSchema,
+  createReadingSchema,
   createSagaSchema,
+  REVIEW_MAX_LENGTH,
   updateBookSchema,
+  updateReadingSchema,
   updateSagaSchema,
 } from './schemas.js';
 
@@ -17,7 +20,7 @@ type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
 export interface OperationSpec {
   method: Method;
   path: string;
-  tag: 'Libros' | 'Sagas';
+  tag: 'Libros' | 'Lecturas' | 'Sagas';
   operationId: string;
   summary: string;
   description?: string;
@@ -39,12 +42,21 @@ function requestSchema(schema: z.ZodType, omit: string[] = []): JsonObject {
   return json;
 }
 
+const TEXT_RULES =
+  'Título y nombre de saga necesitan al menos una letra (admiten cifras); el autor necesita al menos una letra y no admite cifras.';
 const INVALID_BODY = '`VALIDATION_ERROR`: datos inválidos o campo no reconocido (ver `details`). `INVALID_JSON`: el cuerpo no es JSON válido.';
 const BOOK_NOT_FOUND = '`NOT_FOUND`: no existe ningún libro con ese id.';
 const SAGA_NOT_FOUND = '`NOT_FOUND`: no existe ninguna saga con ese id.';
-const RATING_RULES =
-  'La nota (`rating`, entero 1–10) solo puede existir con `status: "leido"`; enviarla con otro estado responde 400. ' +
-  'Al pasar de `leido` a otro estado la nota se borra automáticamente. Se puede pasar a `leido` y poner nota en la misma petición.';
+const READING_NOT_FOUND = '`NOT_FOUND`: no existe el libro, o la lectura no pertenece a ese libro.';
+const DERIVED_FIELDS =
+  '`status` y `rating` no se envían: se calculan a partir de las lecturas del libro (ver las operaciones de Lecturas); ' +
+  'enviarlos, o enviar `readings`, responde 400.';
+const READING_RULES =
+  'Fechas con formato `YYYY-MM-DD` o `null` (sin fecha exacta); `finishedAt` no puede ser anterior a `startedAt`. ' +
+  'La nota (`rating`, entero 1–10) y la reseña (`review`, hasta ' +
+  `${REVIEW_MAX_LENGTH} caracteres; en blanco se guarda como \`null\`) solo se admiten en lecturas terminadas. ` +
+  'La respuesta es el libro completo, con `readings` ordenado (lectura en curso, terminadas de la más reciente a la más antigua y al final las que no tienen fecha) ' +
+  'y `status` y `rating` recalculados: `rating` es la nota de la lectura terminada más reciente que tenga nota.';
 const SAGA_PLACEHOLDER = 'REEMPLAZA-POR-EL-ID-DE-UNA-SAGA';
 
 export const OPERATIONS: OperationSpec[] = [
@@ -55,16 +67,16 @@ export const OPERATIONS: OperationSpec[] = [
     operationId: 'createBook',
     summary: 'Crear un libro',
     description:
-      '`title` y `author` son obligatorios. Por defecto `status` es `por_leer` y `standalone` es `false`. ' +
-      `${RATING_RULES} Opcionalmente se puede crear dentro de una saga enviando \`sagaId\` y \`order\` juntos, con las mismas reglas que \`PUT /books/{id}/saga\`.`,
+      '`title` y `author` son obligatorios. Por defecto `standalone` es `false`. El libro nace sin lecturas, con `status: "por_leer"` y `rating: null`. ' +
+      `${DERIVED_FIELDS} Opcionalmente se puede crear dentro de una saga enviando \`sagaId\` y \`order\` juntos, con las mismas reglas que \`PUT /books/{id}/saga\`.`,
     body: {
       component: 'BookCreate',
       zod: createBookSchema,
-      example: { title: 'Dune', author: 'Frank Herbert', year: 1965, status: 'leido', rating: 9 },
+      example: { title: 'Dune', author: 'Frank Herbert', year: 1965 },
     },
     responses: {
       201: ok('Libro creado.', ref('Book')),
-      400: fail(`${INVALID_BODY} También si hay nota sin estado \`leido\` o si se envía \`sagaId\` sin \`order\` (o al revés).`),
+      400: fail(`${INVALID_BODY} También si se envía \`status\`, \`rating\` o \`readings\`, o \`sagaId\` sin \`order\` (o al revés). ${TEXT_RULES}`),
       404: fail('`NOT_FOUND`: la saga indicada en `sagaId` no existe.'),
       409: fail('`STANDALONE_BOOK`: un libro independiente no puede crearse dentro de una saga. `ORDER_TAKEN`: el orden ya lo tiene otro libro de la saga.'),
     },
@@ -93,12 +105,12 @@ export const OPERATIONS: OperationSpec[] = [
     operationId: 'updateBook',
     summary: 'Actualizar un libro',
     description:
-      'Actualización parcial: solo cambian los campos enviados; los opcionales se borran enviando `null`. ' +
-      `${RATING_RULES} La saga y el orden no se cambian aquí: usa \`PUT\` o \`DELETE /books/{id}/saga\`.`,
-    body: { component: 'BookUpdate', zod: updateBookSchema, example: { status: 'leyendo' } },
+      'Actualización parcial: solo cambian los campos enviados; los opcionales se borran enviando `null`. Las lecturas no cambian. ' +
+      `${DERIVED_FIELDS} La saga y el orden no se cambian aquí: usa \`PUT\` o \`DELETE /books/{id}/saga\`.`,
+    body: { component: 'BookUpdate', zod: updateBookSchema, example: { year: 1966 } },
     responses: {
       200: ok('Libro actualizado.', ref('Book')),
-      400: fail(`${INVALID_BODY} También si queda nota sin estado \`leido\`, si se vacía \`title\` o \`author\`, o si se envía \`sagaId\` u \`order\`.`),
+      400: fail(`${INVALID_BODY} También si se envía \`status\`, \`rating\` o \`readings\`, si se vacía \`title\` o \`author\`, o si se envía \`sagaId\` u \`order\`. ${TEXT_RULES}`),
       404: fail(BOOK_NOT_FOUND),
       409: fail('`BOOK_IN_SAGA`: no se puede marcar como independiente un libro que está en una saga; sácalo antes de la saga.'),
     },
@@ -109,7 +121,7 @@ export const OPERATIONS: OperationSpec[] = [
     tag: 'Libros',
     operationId: 'deleteBook',
     summary: 'Borrar un libro',
-    description: 'Si el libro estaba en una saga, su orden queda libre.',
+    description: 'Si el libro estaba en una saga, su orden queda libre. Sus lecturas se borran con él.',
     responses: { 204: noContent('Libro borrado.'), 404: fail(BOOK_NOT_FOUND) },
   },
   {
@@ -150,12 +162,65 @@ export const OPERATIONS: OperationSpec[] = [
   },
   {
     method: 'post',
+    path: '/books/{id}/readings',
+    tag: 'Lecturas',
+    operationId: 'addReading',
+    summary: 'Registrar una lectura (empezar a leer, releer o anotar una lectura pasada)',
+    description:
+      'Todos los campos son opcionales. La lectura queda terminada si se envía `finished: true` o un `finishedAt` con valor; si no, queda en curso. ' +
+      'Las lecturas anteriores nunca cambian: releer añade una lectura nueva. Solo puede haber una lectura en curso por libro. ' +
+      READING_RULES,
+    body: { component: 'NewReading', zod: createReadingSchema, example: { startedAt: '2026-12-22' } },
+    responses: {
+      201: ok('Lectura registrada: el libro completo.', ref('Book')),
+      400: fail(`${INVALID_BODY} También si hay nota o reseña en una lectura en curso, si \`finishedAt\` es anterior a \`startedAt\` o si se envía \`finished: false\` con \`finishedAt\`.`),
+      404: fail(BOOK_NOT_FOUND),
+      409: fail('`READING_IN_PROGRESS`: el libro ya tiene una lectura en curso; termínala o bórrala antes de empezar otra.'),
+    },
+  },
+  {
+    method: 'patch',
+    path: '/books/{id}/readings/{readingId}',
+    tag: 'Lecturas',
+    operationId: 'updateReading',
+    summary: 'Terminar o corregir una lectura',
+    description:
+      'Actualización parcial de una lectura: solo cambian los campos enviados y los demás se vacían con `null`. ' +
+      'Enviar `finished: true` o un `finishedAt` con valor termina una lectura en curso, y en la misma petición se pueden dar su nota y su reseña. ' +
+      'Una lectura terminada no se puede reabrir (`finished` solo admite `true`). Las demás lecturas no cambian. ' +
+      READING_RULES,
+    body: {
+      component: 'ReadingChanges',
+      zod: updateReadingSchema,
+      example: { finishedAt: '2026-12-30', rating: 9, review: 'Mejor en la relectura' },
+    },
+    responses: {
+      200: ok('Lectura actualizada: el libro completo.', ref('Book')),
+      400: fail(`${INVALID_BODY} También si queda nota o reseña en una lectura en curso, si \`finishedAt\` es anterior a \`startedAt\` o si se envía \`finished: false\`.`),
+      404: fail(READING_NOT_FOUND),
+    },
+  },
+  {
+    method: 'delete',
+    path: '/books/{id}/readings/{readingId}',
+    tag: 'Lecturas',
+    operationId: 'deleteReading',
+    summary: 'Borrar una lectura',
+    description:
+      'Borra una lectura registrada por error. Las demás no cambian. Responde con el libro completo, con `status` y `rating` recalculados.',
+    responses: {
+      200: ok('Lectura borrada: el libro completo.', ref('Book')),
+      404: fail(READING_NOT_FOUND),
+    },
+  },
+  {
+    method: 'post',
     path: '/sagas',
     tag: 'Sagas',
     operationId: 'createSaga',
     summary: 'Crear una saga',
     body: { component: 'SagaCreate', zod: createSagaSchema, example: { name: 'Dune', author: 'Frank Herbert' } },
-    responses: { 201: ok('Saga creada.', ref('Saga')), 400: fail(INVALID_BODY) },
+    responses: { 201: ok('Saga creada.', ref('Saga')), 400: fail(`${INVALID_BODY} ${TEXT_RULES}`) },
   },
   {
     method: 'get',
@@ -184,7 +249,7 @@ export const OPERATIONS: OperationSpec[] = [
     body: { component: 'SagaUpdate', zod: updateSagaSchema, example: { name: 'Crónicas de Dune' } },
     responses: {
       200: ok('Saga actualizada.', ref('Saga')),
-      400: fail(`${INVALID_BODY} También si se vacía \`name\` o \`author\`.`),
+      400: fail(`${INVALID_BODY} También si se vacía \`name\` o \`author\`. ${TEXT_RULES}`),
       404: fail(SAGA_NOT_FOUND),
     },
   },
@@ -213,18 +278,43 @@ const nullable = (schema: JsonObject) => ({ ...schema, type: [schema.type as str
 const RESPONSE_SCHEMAS: Record<string, JsonObject> = {
   Book: {
     type: 'object',
-    required: ['id', 'title', 'author', 'year', 'status', 'rating', 'standalone', 'sagaId', 'order'],
+    required: ['id', 'title', 'author', 'year', 'status', 'rating', 'standalone', 'sagaId', 'order', 'readings'],
     additionalProperties: false,
     properties: {
       id: { type: 'string' },
       title: { type: 'string' },
       author: { type: 'string' },
       year: nullable({ type: 'integer' }),
-      status: { type: 'string', enum: [...STATUSES] },
-      rating: nullable({ type: 'integer', minimum: 1, maximum: 10 }),
+      status: {
+        type: 'string',
+        enum: [...STATUSES],
+        description: 'Calculado: `por_leer` sin lecturas, `leyendo` con una en curso, `leido` si todas están terminadas.',
+      },
+      rating: {
+        ...nullable({ type: 'integer', minimum: 1, maximum: 10 }),
+        description: 'Calculado: nota de la lectura terminada más reciente que tenga nota.',
+      },
       standalone: { type: 'boolean' },
       sagaId: nullable({ type: 'string' }),
       order: nullable({ type: 'number', exclusiveMinimum: 0 }),
+      readings: {
+        type: 'array',
+        items: ref('Reading'),
+        description: 'Historial: la lectura en curso primero, después las terminadas de la más reciente a la más antigua y al final las que no tienen fecha.',
+      },
+    },
+  },
+  Reading: {
+    type: 'object',
+    required: ['id', 'startedAt', 'finishedAt', 'finished', 'rating', 'review'],
+    additionalProperties: false,
+    properties: {
+      id: { type: 'string' },
+      startedAt: nullable({ type: 'string', format: 'date' }),
+      finishedAt: nullable({ type: 'string', format: 'date' }),
+      finished: { type: 'boolean' },
+      rating: nullable({ type: 'integer', minimum: 1, maximum: 10 }),
+      review: nullable({ type: 'string', maxLength: REVIEW_MAX_LENGTH }),
     },
   },
   Saga: {
@@ -266,13 +356,14 @@ export function buildOpenApiDocument(): JsonObject {
   const paths: Record<string, Record<string, JsonObject>> = {};
 
   for (const op of OPERATIONS) {
+    const pathParams = [...op.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1] as string);
     const operation: JsonObject = {
       tags: [op.tag],
       operationId: op.operationId,
       summary: op.summary,
       ...(op.description ? { description: op.description } : {}),
-      ...(op.path.includes('{id}')
-        ? { parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }] }
+      ...(pathParams.length > 0
+        ? { parameters: pathParams.map((name) => ({ name, in: 'path', required: true, schema: { type: 'string' } })) }
         : {}),
       responses: op.responses,
     };
@@ -300,6 +391,7 @@ export function buildOpenApiDocument(): JsonObject {
     servers: [{ url: '/' }],
     tags: [
       { name: 'Libros', description: 'Libros, su estado de lectura y su pertenencia a una saga.' },
+      { name: 'Lecturas', description: 'Historial de lecturas de cada libro: empezar, terminar, releer, corregir y borrar.' },
       { name: 'Sagas', description: 'Sagas y sus libros en orden de lectura.' },
     ],
     paths,

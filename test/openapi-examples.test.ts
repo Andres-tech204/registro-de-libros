@@ -10,12 +10,16 @@ describe('los ejemplos documentados son peticiones válidas', () => {
     async (_id, op) => {
       const { http, createBook, createSaga } = setup();
       const saga = await createSaga();
-      const ids: Record<string, string> = {
-        '/books/{id}': (await createBook()).id,
-        '/books/{id}/saga': (await createBook()).id,
-        '/sagas/{id}': saga.id,
+      const reader = await createBook();
+      const open = (await http().post(`/books/${reader.id}/readings`).send({ startedAt: '2026-12-01' })).body.readings[0];
+      const ids: Record<string, Record<string, string>> = {
+        '/books/{id}': { id: (await createBook()).id },
+        '/books/{id}/saga': { id: (await createBook()).id },
+        '/books/{id}/readings': { id: (await createBook()).id },
+        '/books/{id}/readings/{readingId}': { id: reader.id, readingId: open.id },
+        '/sagas/{id}': { id: saga.id },
       };
-      const url = op.path.includes('{id}') ? op.path.replace('{id}', ids[op.path] ?? '') : op.path;
+      const url = op.path.replaceAll(/\{(\w+)\}/g, (_m, name: string) => ids[op.path]?.[name] ?? '');
       const body = JSON.parse(JSON.stringify(op.body?.example).replaceAll(SAGA_PLACEHOLDER, saga.id));
       const res = await http()[op.method](url).send(body);
       expect(res.status, JSON.stringify(res.body)).not.toBe(400);

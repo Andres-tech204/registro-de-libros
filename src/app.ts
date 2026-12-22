@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
 import swaggerUi from 'swagger-ui-express';
 import { BookService } from './domain/book-service.js';
+import { ReadingService } from './domain/reading-service.js';
 import { SagaService } from './domain/saga-service.js';
 import { booksRouter } from './http/books-router.js';
 import { errorHandler, notFoundHandler } from './http/error-handler.js';
@@ -22,7 +23,7 @@ export function createApp(store: InMemoryStore = new InMemoryStore(), options: A
   app.disable('x-powered-by');
   app.use(express.json());
 
-  app.use('/books', booksRouter(new BookService(store)));
+  app.use('/books', booksRouter(new BookService(store), new ReadingService(store)));
   app.use('/sagas', sagasRouter(new SagaService(store)));
 
   const openApiDocument = buildOpenApiDocument();

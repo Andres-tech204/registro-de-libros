@@ -29,6 +29,7 @@ export function runClientContract(name: string, factory: () => LibraryClient | P
         const created = await client.createBook(dune);
         expect(created).toEqual({
           id: expect.any(String), ...dune, year: null, status: 'por_leer', rating: null, standalone: false, sagaId: null, order: null,
+          readings: [],
         });
         expect(await client.listBooks()).toEqual([created]);
       });
@@ -36,16 +37,11 @@ export function runClientContract(name: string, factory: () => LibraryClient | P
       it('obtiene, actualiza y borra un libro', async () => {
         const created = await client.createBook({ ...dune, year: 1965 });
         expect(await client.getBook(created.id)).toEqual(created);
-        expect(await client.updateBook(created.id, { year: 1966, status: 'leido', rating: 9 })).toMatchObject({
-          year: 1966, status: 'leido', rating: 9,
+        expect(await client.updateBook(created.id, { year: 1966, standalone: true })).toMatchObject({
+          year: 1966, standalone: true,
         });
         await client.deleteBook(created.id);
         expect(await client.listBooks()).toEqual([]);
-      });
-
-      it('salir de "leido" borra la nota', async () => {
-        const created = await client.createBook({ ...dune, status: 'leido', rating: 8 });
-        expect(await client.updateBook(created.id, { status: 'leyendo' })).toMatchObject({ status: 'leyendo', rating: null });
       });
 
       it('NOT_FOUND para un libro inexistente', async () => {
@@ -62,9 +58,10 @@ export function runClientContract(name: string, factory: () => LibraryClient | P
         expect(await client.listBooks()).toEqual([]);
       });
 
-      it('VALIDATION_ERROR al poner nota a un libro que no está leído, sin cambios', async () => {
-        const created = await client.createBook({ ...dune, status: 'leyendo' });
-        expect((await rejection(client.updateBook(created.id, { rating: 8 }))).code).toBe('VALIDATION_ERROR');
+      it('VALIDATION_ERROR al enviar estado o nota al libro, sin cambios', async () => {
+        const created = await client.createBook(dune);
+        const changes = { status: 'leido', rating: 8 } as unknown as Parameters<LibraryClient['updateBook']>[1];
+        expect((await rejection(client.updateBook(created.id, changes))).code).toBe('VALIDATION_ERROR');
         expect(await client.getBook(created.id)).toEqual(created);
       });
 
@@ -74,6 +71,54 @@ export function runClientContract(name: string, factory: () => LibraryClient | P
         const [listed] = await client.listBooks();
         if (listed) listed.author = 'mutado';
         expect(await client.getBook(created.id)).toMatchObject(dune);
+      });
+    });
+
+    describe('lecturas', () => {
+      it('leer y releer un libro', async () => {
+        const book = await client.createBook(dune);
+        const afterFirst = await client.addReading(book.id, { finishedAt: '2024-03-10', rating: 7, review: 'Lento al principio' });
+        expect(afterFirst).toMatchObject({ status: 'leido', rating: 7 });
+        const reading = await client.addReading(book.id, { startedAt: '2026-12-01' });
+        expect(reading).toMatchObject({ status: 'leyendo', rating: 7 });
+        const open = reading.readings[0];
+        expect(open?.finished).toBe(false);
+        const finished = await client.updateReading(book.id, open?.id ?? '', { finishedAt: '2026-12-30', rating: 9 });
+        expect(finished).toMatchObject({ status: 'leido', rating: 9 });
+        expect(finished.readings.map((r) => [r.finished, r.rating])).toEqual([[true, 9], [true, 7]]);
+        expect(finished.readings[1]).toEqual(afterFirst.readings[0]);
+        expect(await client.getBook(book.id)).toEqual(finished);
+      });
+
+      it('borrar una lectura', async () => {
+        const book = await client.createBook(dune);
+        const withReading = await client.addReading(book.id, { finished: true, rating: 8 });
+        const after = await client.deleteReading(book.id, withReading.readings[0]?.id ?? '');
+        expect(after).toMatchObject({ readings: [], status: 'por_leer', rating: null });
+      });
+
+      it('READING_IN_PROGRESS al empezar una segunda lectura en curso, sin cambios', async () => {
+        const book = await client.createBook(dune);
+        const reading = await client.addReading(book.id, {});
+        expect((await rejection(client.addReading(book.id, {}))).code).toBe('READING_IN_PROGRESS');
+        expect(await client.getBook(book.id)).toEqual(reading);
+      });
+
+      it('NOT_FOUND para una lectura que no pertenece al libro', async () => {
+        const book = await client.createBook(dune);
+        const other = await client.addReading((await client.createBook({ ...dune, title: 'Otro' })).id, {});
+        const foreignId = other.readings[0]?.id ?? '';
+        expect((await rejection(client.updateReading(book.id, foreignId, { rating: 5 }))).code).toBe('NOT_FOUND');
+        expect((await rejection(client.deleteReading(book.id, foreignId))).code).toBe('NOT_FOUND');
+        expect((await rejection(client.addReading('no-existe', {}))).code).toBe('NOT_FOUND');
+      });
+
+      it('VALIDATION_ERROR con details para nota en una lectura en curso', async () => {
+        const book = await client.createBook(dune);
+        const error = await rejection(client.addReading(book.id, { rating: 8 }));
+        expect(error.code).toBe('VALIDATION_ERROR');
+        expect(error.details?.map((d) => d.field)).toContain('rating');
+        expect((await client.getBook(book.id)).readings).toEqual([]);
       });
     });
 

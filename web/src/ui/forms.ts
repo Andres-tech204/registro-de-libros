@@ -1,15 +1,27 @@
-import type { Book, Saga, Status } from '../../../src/client/library-client.js';
+import type { Book, Reading, Saga } from '../../../src/client/library-client.js';
 import type { H } from './dom.js';
-import { detailsOf, fieldMessage, userMessage } from './errors.js';
-import { STATUS_LABELS } from './format.js';
+import { detailsOf, fieldMessage, labeledMessages, userMessage } from './errors.js';
+
+/** Lectura que se registra al crear un libro. */
+export type InitialReading =
+  | { kind: 'none' }
+  | { kind: 'start'; startedAt: string | null }
+  | { kind: 'read'; finishedAt: string | null; rating: number | null; review: string | null };
 
 export interface BookFormValues {
   title: string;
   author: string;
   year: number | null;
-  status: Status;
-  rating: number | null;
   standalone: boolean;
+  /** Solo al crear: "Por leer", "Empezar a leer" o "Ya lo leí". */
+  initial: InitialReading;
+}
+
+export interface ReadingFormValues {
+  startedAt: string | null;
+  finishedAt: string | null;
+  rating: number | null;
+  review: string | null;
 }
 
 export interface SagaFormValues {
@@ -58,6 +70,26 @@ function field(
   );
 }
 
+const ratingInput = (h: H, value: number | null = null) =>
+  h('input', { type: 'number', name: 'rating', min: '1', max: '10', step: '1', inputmode: 'numeric', value: value ?? '' });
+const reviewInput = (h: H, value: string | null = null) =>
+  h('textarea', { name: 'review', rows: '3', maxlength: '10000', value: value ?? '' });
+const dateInput = (h: H, name: string, value: string | null = null) => h('input', { type: 'date', name, value: value ?? '' });
+
+/** Nota del formulario: vacía → null; fuera de 1–10 o con decimales → error para el campo. */
+function readRating(input: HTMLInputElement): { value: number | null; error?: string } {
+  if (input.value.trim() === '') return { value: null };
+  const n = Number(input.value);
+  if (!Number.isInteger(n) || n < 1 || n > 10) return { value: null, error: 'La nota debe ser un número entero del 1 al 10.' };
+  return { value: n };
+}
+
+/** Nodos presentes, sin los campos que no aplican (null). */
+const present = (...nodes: (Node | null)[]): Node[] => nodes.filter((n): n is Node => n !== null);
+
+const textOrNull = (value: string) => (value.trim() === '' ? null : value.trim());
+const dateOrNull = (value: string) => (value === '' ? null : value);
+
 function clearErrors(parts: FormParts): void {
   parts.alert.textContent = '';
   for (const el of parts.errors.values()) el.textContent = '';
@@ -70,8 +102,10 @@ function showErrorIn(parts: FormParts, error: unknown): void {
     if (el) el.textContent = fieldMessage(d.field, d.message);
     return !el;
   });
-  parts.alert.textContent =
-    details.length > 0 && unmatched.length === 0 ? 'Revisa los campos marcados.' : userMessage(error);
+  if (details.length === 0) parts.alert.textContent = userMessage(error);
+  else if (unmatched.length === 0) parts.alert.textContent = 'Revisa los campos marcados.';
+  else if (unmatched.length === details.length) parts.alert.textContent = labeledMessages(unmatched);
+  else parts.alert.textContent = `Revisa los campos marcados. ${labeledMessages(unmatched)}`;
 }
 
 function buttons(
@@ -100,69 +134,88 @@ export interface BookFormOptions {
   label: string;
   submitLabel: string;
   book?: Book;
+  /** Al crear: ofrece registrar a la vez la lectura inicial. `today` rellena las fechas. */
+  initialReading?: { today: () => string };
   onSubmit(values: BookFormValues): Promise<void>;
   onCancel?: () => void;
 }
 
-/** Formulario de libro, para crear o editar. */
+const INITIAL_OPTIONS: [InitialReading['kind'], string][] = [
+  ['none', 'Por leer'],
+  ['start', 'Empezar a leer'],
+  ['read', 'Ya lo leí'],
+];
+
+/** Formulario de libro, para crear o editar. El estado y la nota se gestionan con las lecturas. */
 export function bookForm(options: BookFormOptions): FormHandle<BookFormValues> {
   const { h, book } = options;
   const parts = setupForm(h, options.label);
   const title = h('input', { type: 'text', name: 'title', autocomplete: 'off', value: book?.title ?? '' });
   const author = h('input', { type: 'text', name: 'author', autocomplete: 'off', value: book?.author ?? '' });
   const year = h('input', { type: 'number', name: 'year', step: '1', inputmode: 'numeric', value: book?.year ?? '' });
-  const status = h(
-    'select',
-    { name: 'status', value: book?.status ?? 'por_leer' },
-    ...(Object.entries(STATUS_LABELS) as [Status, string][]).map(([value, text]) => h('option', { value }, text)),
-  );
-  const rating = h('input', { type: 'number', name: 'rating', min: '1', max: '10', step: '1', value: book?.rating ?? '' });
   const standalone = h('input', { type: 'checkbox', name: 'standalone', checked: book?.standalone ?? false });
-
-  const ratingNote = h('span', { class: 'hint', 'aria-live': 'polite' });
-  /** Nota escrita antes de cambiar a un estado sin nota: se recupera si se vuelve a "Leído". */
-  let keptRating = '';
-
-  /** La nota solo se puede rellenar con estado "Leído"; avisa de lo que pasará con la que había. */
-  function syncRating(): void {
-    const read = status.value === 'leido';
-    if (read) {
-      if (rating.value === '' && keptRating !== '') rating.value = keptRating;
-      keptRating = '';
-    } else if (rating.value !== '') {
-      keptRating = rating.value;
-      rating.value = '';
-    }
-    rating.disabled = !read;
-    const savedRating = book?.status === 'leido' ? book.rating : null;
-    if (read || keptRating === '') ratingNote.textContent = '';
-    else if (savedRating !== null) ratingNote.textContent = `Al guardar se borrará la nota (${savedRating}).`;
-    else ratingNote.textContent = `La nota (${keptRating}) solo se guarda con el estado «Leído».`;
-  }
-  status.addEventListener('change', syncRating);
-  syncRating();
-
-  const { row, submit } = buttons(h, options.submitLabel, options.onCancel);
   const standaloneError = h('span', { class: 'field-error' });
   parts.errors.set('standalone', standaloneError);
-  parts.form.append(
-    parts.alert,
-    field(parts, 'title', 'Título', title, true),
-    field(parts, 'author', 'Autor', author, true),
-    field(parts, 'year', 'Año', year),
-    field(parts, 'status', 'Estado', status),
-    field(parts, 'rating', 'Nota (1 a 10, solo si está leído)', rating, false, ratingNote),
-    h('div', { class: 'field' }, h('label', { class: 'inline' }, standalone, 'Independiente (no pertenece a ninguna saga)'), standaloneError),
-    row,
+
+  // Lectura inicial (solo al crear): los campos de cada opción se muestran solo con esa opción.
+  const initial = options.initialReading;
+  const kind = h(
+    'select',
+    { name: 'initial', value: 'none' },
+    ...INITIAL_OPTIONS.map(([value, text]) => h('option', { value }, text)),
   );
+  const startedAt = dateInput(h, 'startedAt');
+  const finishedAt = dateInput(h, 'finishedAt');
+  const rating = ratingInput(h);
+  const review = reviewInput(h);
+  const startFields = h('div', { class: 'subfields' }, field(parts, 'startedAt', 'Fecha de inicio', startedAt));
+  const readFields = h(
+    'div',
+    { class: 'subfields' },
+    field(parts, 'finishedAt', 'Fecha de fin', finishedAt, false, h('span', { class: 'hint muted' }, 'Déjala vacía si no recuerdas cuándo.')),
+    field(parts, 'rating', 'Nota (1 a 10)', rating),
+    field(parts, 'review', 'Reseña', review),
+  );
+  function syncInitial(): void {
+    startFields.hidden = kind.value !== 'start';
+    readFields.hidden = kind.value !== 'read';
+    if (kind.value === 'start' && startedAt.value === '' && initial) startedAt.value = initial.today();
+  }
+  kind.addEventListener('change', syncInitial);
+  syncInitial();
+
+  const { row, submit } = buttons(h, options.submitLabel, options.onCancel);
+  parts.form.append(
+    ...present(
+      parts.alert,
+      field(parts, 'title', 'Título', title, true),
+      field(parts, 'author', 'Autor', author, true),
+      field(parts, 'year', 'Año', year),
+      h('div', { class: 'field' }, h('label', { class: 'inline' }, standalone, 'Independiente (no pertenece a ninguna saga)'), standaloneError),
+      initial ? field(parts, 'initial', 'Lectura', kind) : null,
+      initial ? startFields : null,
+      initial ? readFields : null,
+      row,
+    ),
+  );
+
+  function initialValue(): InitialReading {
+    if (!initial || kind.value === 'none') return { kind: 'none' };
+    if (kind.value === 'start') return { kind: 'start', startedAt: dateOrNull(startedAt.value) };
+    return {
+      kind: 'read',
+      finishedAt: dateOrNull(finishedAt.value),
+      rating: readRating(rating).value,
+      review: textOrNull(review.value),
+    };
+  }
 
   const values = (): BookFormValues => ({
     title: title.value.trim(),
     author: author.value.trim(),
     year: year.value === '' ? null : Number(year.value),
-    status: status.value as Status,
-    rating: status.value === 'leido' && rating.value !== '' ? Number(rating.value) : null,
     standalone: standalone.checked,
+    initial: initialValue(),
   });
 
   parts.form.addEventListener('submit', (event) => {
@@ -178,6 +231,12 @@ export function bookForm(options: BookFormOptions): FormHandle<BookFormValues> {
       parts.errors.get('author')?.replaceChildren('El autor es obligatorio.');
       missing = true;
     }
+    // La nota se comprueba antes de crear el libro, para no dejarlo a medias.
+    const ratingError = v.initial.kind === 'read' ? readRating(rating).error : undefined;
+    if (ratingError) {
+      parts.errors.get('rating')?.replaceChildren(ratingError);
+      missing = true;
+    }
     if (missing) {
       parts.alert.textContent = 'Revisa los campos marcados.';
       return;
@@ -191,9 +250,82 @@ export function bookForm(options: BookFormOptions): FormHandle<BookFormValues> {
     showError: (error) => showErrorIn(parts, error),
     reset() {
       parts.form.reset();
-      keptRating = '';
-      status.value = 'por_leer';
-      syncRating();
+      kind.value = 'none';
+      syncInitial();
+      clearErrors(parts);
+    },
+  };
+}
+
+export type ReadingFormMode = 'start' | 'finish' | 'past' | 'edit';
+
+export interface ReadingFormOptions {
+  h: H;
+  label: string;
+  submitLabel: string;
+  mode: ReadingFormMode;
+  /** Lectura que se termina o corrige. */
+  reading?: Reading;
+  today: () => string;
+  onSubmit(values: ReadingFormValues): Promise<void>;
+  onCancel(): void;
+}
+
+/**
+ * Formulario de una lectura: empezar (fecha de inicio), terminar (fin, nota y reseña),
+ * registrar una lectura anterior (fechas opcionales, nota y reseña) o corregir una existente.
+ * Nota y reseña solo aparecen para lecturas terminadas.
+ */
+export function readingForm(options: ReadingFormOptions): FormHandle<ReadingFormValues> {
+  const { h, mode, reading } = options;
+  const parts = setupForm(h, options.label);
+  const finished = mode === 'finish' || mode === 'past' || (mode === 'edit' && reading?.finished === true);
+  const showStart = mode !== 'finish';
+  const startDefault = mode === 'start' ? options.today() : (reading?.startedAt ?? null);
+  const finishDefault = mode === 'finish' ? options.today() : (reading?.finishedAt ?? null);
+
+  const startedAt = dateInput(h, 'startedAt', startDefault);
+  const finishedAt = dateInput(h, 'finishedAt', finishDefault);
+  const rating = ratingInput(h, reading?.rating ?? null);
+  const review = reviewInput(h, reading?.review ?? null);
+  const { row, submit } = buttons(h, options.submitLabel, options.onCancel);
+  const emptyDateHint = h('span', { class: 'hint muted' }, 'Déjala vacía si no recuerdas cuándo.');
+  parts.form.append(
+    ...present(
+      parts.alert,
+      showStart ? field(parts, 'startedAt', 'Fecha de inicio', startedAt) : null,
+      finished ? field(parts, 'finishedAt', 'Fecha de fin', finishedAt, false, emptyDateHint) : null,
+      finished ? field(parts, 'rating', 'Nota (1 a 10)', rating) : null,
+      finished ? field(parts, 'review', 'Reseña', review) : null,
+      row,
+    ),
+  );
+
+  const values = (): ReadingFormValues => ({
+    startedAt: showStart ? dateOrNull(startedAt.value) : (reading?.startedAt ?? null),
+    finishedAt: finished ? dateOrNull(finishedAt.value) : null,
+    rating: finished ? readRating(rating).value : null,
+    review: finished ? textOrNull(review.value) : null,
+  });
+
+  parts.form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    clearErrors(parts);
+    const ratingError = finished ? readRating(rating).error : undefined;
+    if (ratingError) {
+      parts.errors.get('rating')?.replaceChildren(ratingError);
+      parts.alert.textContent = 'Revisa los campos marcados.';
+      return;
+    }
+    void submitWith(submit, parts, values(), options.onSubmit);
+  });
+
+  return {
+    element: parts.form,
+    values,
+    showError: (error) => showErrorIn(parts, error),
+    reset() {
+      parts.form.reset();
       clearErrors(parts);
     },
   };

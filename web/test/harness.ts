@@ -22,6 +22,9 @@ export interface Harness {
   settle(): Promise<void>;
 }
 
+/** "Hoy" fijo en los tests, para los valores por defecto de las fechas de lectura. */
+export const TODAY = '2026-12-22';
+
 export async function mount(client: LibraryClient = new MemoryLibraryClient()): Promise<Harness> {
   document.body.innerHTML = '<main id="app"></main>';
   const root = document.getElementById('app') as HTMLElement;
@@ -29,6 +32,7 @@ export async function mount(client: LibraryClient = new MemoryLibraryClient()): 
   let answer = true;
   const app = await mountApp(root, {
     client,
+    today: () => TODAY,
     confirm: (message) => {
       confirms.push(message);
       return answer;

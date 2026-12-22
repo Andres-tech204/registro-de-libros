@@ -33,7 +33,8 @@ export type ConflictCode =
   | 'BOOK_IN_SAGA'
   | 'ALREADY_IN_POSITION'
   | 'ORDER_TAKEN'
-  | 'NOT_IN_SAGA';
+  | 'NOT_IN_SAGA'
+  | 'READING_IN_PROGRESS';
 
 export class ConflictError extends DomainError {
   constructor(code: ConflictCode, message: string) {

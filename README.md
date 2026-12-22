@@ -25,9 +25,17 @@ El puerto se configura con la variable `PORT` (por defecto `3000`).
 
 Con el servidor en marcha, abre **http://localhost:3000/** en el navegador (también funciona en el móvil).
 
-- **Libros:** formulario "Añadir libro" (título y autor obligatorios; la nota solo se puede poner con estado
-  "Leído"), y en cada libro "Editar" y "Borrar". Si al editar un libro leído cambias su estado, se avisa de que
-  la nota se borrará al guardar, y vuelve a aparecer si regresas a "Leído".
+- **Libros:** formulario "Añadir libro" (título y autor obligatorios) con la opción **Lectura**: "Por leer",
+  "Empezar a leer" (con la fecha de hoy) o "Ya lo leí" (fecha de fin opcional, nota y reseña). La lista se agrupa
+  por estado: primero los que estás leyendo, después los pendientes y al final los leídos, cada uno con su nota
+  actual y cuántas veces lo has leído. En cada libro, "Editar", "Lecturas" y "Borrar".
+- **Lecturas** (diario de lectura): el historial del libro, de la lectura más reciente a la más antigua, con sus
+  fechas, nota y reseña. Desde ahí:
+  - **Empezar a leer** o **Releer** (con la fecha de hoy, editable). Releer añade una lectura nueva: las
+    anteriores conservan su nota y su reseña.
+  - **Terminar** la lectura en curso, con fecha de fin, nota y reseña.
+  - **Registrar lectura anterior**, para libros leídos hace tiempo (las fechas se pueden dejar vacías).
+  - **Editar** (corregir fechas, nota o reseña) y **Borrar** cada lectura.
 - **Sagas:** formulario "Crear saga", y en cada saga sus libros en orden de lectura con su número. Desde ahí:
   - **Añadir libros:** muestra los libros que no están en la saga; haz clic en los que quieras. A cada uno se le
     propone el siguiente orden libre, que puedes cambiar (admite decimales, por ejemplo 1.5).
@@ -75,18 +83,32 @@ que cada respuesta real coincide con lo documentado.
 | Campo        | Tipo                                  | Notas                                                    |
 |--------------|---------------------------------------|----------------------------------------------------------|
 | `id`         | string                                | generado por el servidor                                 |
-| `title`      | string                                | obligatorio, no vacío                                    |
-| `author`     | string                                | obligatorio, no vacío                                    |
+| `title`      | string                                | obligatorio, con al menos una letra (admite cifras)      |
+| `author`     | string                                | obligatorio, con al menos una letra y sin cifras         |
 | `year`       | entero \| null                        |                                                          |
-| `status`     | `leido` \| `leyendo` \| `por_leer`    | por defecto `por_leer`                                   |
-| `rating`     | entero 1–10 \| null                   | solo si `status` es `leido`                              |
+| `status`     | `leido` \| `leyendo` \| `por_leer`    | calculado a partir de `readings`; no se envía            |
+| `rating`     | entero 1–10 \| null                   | calculado: nota actual; no se envía                      |
 | `standalone` | boolean                               | libro independiente; por defecto `false`                 |
 | `sagaId`     | string \| null                        | se cambia con `PUT`/`DELETE /books/{id}/saga`            |
 | `order`      | número > 0 \| null                    | admite decimales; obligatorio si hay `sagaId`            |
+| `readings`   | array de lecturas                     | historial; se gestiona con `/books/{id}/readings`        |
 
-**Saga**: `id`, `name` (obligatorio) y `author` (obligatorio).
+**Lectura**
 
-Cualquier campo no reconocido en el cuerpo de una petición se rechaza con 400.
+| Campo        | Tipo                                  | Notas                                                    |
+|--------------|---------------------------------------|----------------------------------------------------------|
+| `id`         | string                                | generado por el servidor                                 |
+| `startedAt`  | fecha `YYYY-MM-DD` \| null            | `null` = sin fecha exacta                                |
+| `finishedAt` | fecha `YYYY-MM-DD` \| null            | no anterior a `startedAt`                                |
+| `finished`   | boolean                               | `true` si se envía `finished: true` o un `finishedAt`    |
+| `rating`     | entero 1–10 \| null                   | solo en lecturas terminadas                              |
+| `review`     | texto (hasta 10.000) \| null          | solo en lecturas terminadas; en blanco se guarda `null`  |
+
+**Saga**: `id`, `name` (obligatorio, con al menos una letra; admite cifras) y `author` (obligatorio, con al menos una letra y sin cifras).
+
+En título, nombre y autor se admiten acentos, ñ y signos como puntos, comas, apóstrofos o guiones (`J. R. R. Tolkien`, `Fahrenheit 451`).
+
+Cualquier campo no reconocido en el cuerpo de una petición se rechaza con 400; su detalle lo nombra (`El campo «status» no se reconoce`).
 
 ## Endpoints
 
@@ -99,6 +121,9 @@ Cualquier campo no reconocido en el cuerpo de una petición se rechaza con 400.
 | `DELETE` | `/books/{id}`         | Borrar libro                                       | 204   |
 | `PUT`    | `/books/{id}/saga`    | Asignar a saga, cambiar de saga o de orden         | 200   |
 | `DELETE` | `/books/{id}/saga`    | Sacar de su saga (pierde el orden)                 | 200   |
+| `POST`   | `/books/{id}/readings` | Registrar una lectura (empezar, releer o anterior) | 201   |
+| `PATCH`  | `/books/{id}/readings/{readingId}` | Terminar o corregir una lectura       | 200   |
+| `DELETE` | `/books/{id}/readings/{readingId}` | Borrar una lectura                    | 200   |
 | `POST`   | `/sagas`              | Crear saga                                         | 201   |
 | `GET`    | `/sagas`              | Listar sagas                                       | 200   |
 | `GET`    | `/sagas/{id}`         | Obtener saga                                       | 200   |
@@ -111,10 +136,16 @@ Cualquier campo no reconocido en el cuerpo de una petición se rechaza con 400.
 
 ## Reglas
 
-**Nota y estado**
-- La nota solo puede existir con `status: "leido"`; enviarla con otro estado → 400.
-- Al pasar de `leido` a otro estado, la nota se borra automáticamente.
-- Se puede pasar a `leido` y poner nota en la misma petición. `leido` sin nota es válido.
+**Lecturas, estado y nota**
+- `status` y `rating` del libro no se envían (400 si se envían): se calculan a partir de sus lecturas.
+  - `status`: `por_leer` sin lecturas, `leyendo` con una en curso, `leido` si todas están terminadas.
+  - `rating`: la nota de la lectura terminada más reciente que tenga nota. Empezar a releer no la cambia.
+- Releer añade una lectura: las anteriores nunca se borran ni se reemplazan.
+- Solo puede haber una lectura en curso por libro (409 `READING_IN_PROGRESS`); sí se puede registrar una
+  lectura ya terminada mientras otra está en curso.
+- Nota y reseña solo en lecturas terminadas. Una lectura terminada no se puede reabrir (`finished: false` → 400).
+- Todas las operaciones de lecturas responden con el libro completo. `readings` va ordenado: la lectura en curso,
+  después las terminadas de la más reciente a la más antigua, y al final las que no tienen fecha.
 
 **Sagas y orden**
 - Un libro pertenece como máximo a una saga, y en ella el `order` es obligatorio, mayor que 0 y único.
@@ -140,14 +171,15 @@ Todas las respuestas de error tienen la forma:
 
 | HTTP | `code`                | Cuándo                                                          |
 |------|-----------------------|-----------------------------------------------------------------|
-| 400  | `VALIDATION_ERROR`    | Datos inválidos, campo desconocido, nota sin estado `leido`, saga sin orden |
+| 400  | `VALIDATION_ERROR`    | Datos inválidos, campo desconocido, `status`/`rating` en el libro, nota o reseña en una lectura en curso, saga sin orden |
 | 400  | `INVALID_JSON`        | El cuerpo no es JSON válido                                     |
-| 404  | `NOT_FOUND`           | Libro, saga o ruta inexistente                                  |
+| 404  | `NOT_FOUND`           | Libro, saga, lectura o ruta inexistente                         |
 | 409  | `STANDALONE_BOOK`     | Asignar a una saga un libro independiente                       |
 | 409  | `BOOK_IN_SAGA`        | Marcar como independiente un libro que está en una saga         |
 | 409  | `ALREADY_IN_POSITION` | Asignar la misma saga y el mismo orden que el libro ya tiene    |
 | 409  | `ORDER_TAKEN`         | El orden ya lo tiene otro libro de la saga                      |
 | 409  | `NOT_IN_SAGA`         | Sacar de su saga un libro que no está en ninguna                |
+| 409  | `READING_IN_PROGRESS` | Empezar una lectura cuando el libro ya tiene otra en curso      |
 
 Si una petición incumple varias reglas al asignar una saga, gana el primer error en este orden:
 400 → 404 (libro, luego saga) → `STANDALONE_BOOK` → `ALREADY_IN_POSITION` → `ORDER_TAKEN`.
@@ -170,9 +202,17 @@ curl -s -X PUT localhost:3000/books/<libro>/saga -H 'Content-Type: application/j
 # Libros de la saga en orden
 curl -s localhost:3000/sagas/<saga>/books
 
-# Marcarlo como leído con nota en la misma petición
-curl -s -X PATCH localhost:3000/books/<libro> -H 'Content-Type: application/json' \
-  -d '{"status": "leido", "rating": 9}'
+# Registrar una lectura antigua, sin fechas, con nota
+curl -s -X POST localhost:3000/books/<libro>/readings -H 'Content-Type: application/json' \
+  -d '{"finished": true, "rating": 7, "review": "Lento al principio"}'
+
+# Empezar a releerlo hoy (la respuesta es el libro: la nueva lectura es la primera de "readings")
+curl -s -X POST localhost:3000/books/<libro>/readings -H 'Content-Type: application/json' \
+  -d '{"startedAt": "2026-12-22"}'
+
+# Terminar la relectura con otra nota (sustituye <lectura> por su id)
+curl -s -X PATCH localhost:3000/books/<libro>/readings/<lectura> -H 'Content-Type: application/json' \
+  -d '{"finishedAt": "2026-12-30", "rating": 9, "review": "Mejor en la relectura"}'
 
 # Sacarlo de la saga
 curl -s -X DELETE localhost:3000/books/<libro>/saga

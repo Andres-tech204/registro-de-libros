@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 
 function addBook(id: string, sagaId: string | null = null, order: number | null = null): Book {
-  const book: Book = { id, title: id, author: 'A', year: null, status: 'por_leer', rating: null, standalone: false, sagaId, order };
+  const book: Book = { id, title: id, author: 'A', year: null, status: 'por_leer', rating: null, standalone: false, sagaId, order, readings: [] };
   store.saveBook(book);
   return book;
 }

@@ -5,7 +5,9 @@ import {
   type ErrorDetail,
   type LibraryClient,
   type NewBookInput,
+  type NewReadingInput,
   type NewSagaInput,
+  type ReadingChangesInput,
   type Saga,
   type SagaChangesInput,
 } from './library-client.js';
@@ -85,6 +87,22 @@ export class HttpLibraryClient implements LibraryClient {
 
   removeFromSaga(bookId: string): Promise<Book> {
     return this.request('DELETE', `/books/${encodeURIComponent(bookId)}/saga`);
+  }
+
+  addReading(bookId: string, input: NewReadingInput): Promise<Book> {
+    return this.request('POST', `/books/${encodeURIComponent(bookId)}/readings`, input);
+  }
+
+  updateReading(bookId: string, readingId: string, changes: ReadingChangesInput): Promise<Book> {
+    return this.request('PATCH', this.readingPath(bookId, readingId), changes);
+  }
+
+  deleteReading(bookId: string, readingId: string): Promise<Book> {
+    return this.request('DELETE', this.readingPath(bookId, readingId));
+  }
+
+  private readingPath(bookId: string, readingId: string): string {
+    return `/books/${encodeURIComponent(bookId)}/readings/${encodeURIComponent(readingId)}`;
   }
 
   listSagas(): Promise<Saga[]> {

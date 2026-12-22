@@ -107,7 +107,7 @@ describe('removeFromSaga', () => {
   });
 
   it('409 NOT_IN_SAGA si no está en saga, sin cambios', () => {
-    const b = newBook({ status: 'leido', rating: 7 });
+    const b = newBook({ year: 1965 });
     const err = errorOf(() => books.removeFromSaga(b.id));
     expect(err).toBeInstanceOf(ConflictError);
     expect(err.code).toBe('NOT_IN_SAGA');

@@ -1,10 +1,13 @@
 import { BookService } from '../domain/book-service.js';
+import { ReadingService } from '../domain/reading-service.js';
 import { SagaService } from '../domain/saga-service.js';
 import {
   assignSagaSchema,
   createBookSchema,
+  createReadingSchema,
   createSagaSchema,
   updateBookSchema,
+  updateReadingSchema,
   updateSagaSchema,
 } from '../http/schemas.js';
 import { InMemoryStore } from '../store/in-memory-store.js';
@@ -13,7 +16,9 @@ import type {
   BookChangesInput,
   LibraryClient,
   NewBookInput,
+  NewReadingInput,
   NewSagaInput,
+  ReadingChangesInput,
   Saga,
   SagaChangesInput,
 } from './library-client.js';
@@ -26,9 +31,11 @@ import { toClientError } from './to-client-error.js';
 export class MemoryLibraryClient implements LibraryClient {
   private readonly books: BookService;
   private readonly sagas: SagaService;
+  private readonly readings: ReadingService;
 
   constructor(store: InMemoryStore = new InMemoryStore()) {
     this.books = new BookService(store);
+    this.readings = new ReadingService(store);
     this.sagas = new SagaService(store);
   }
 
@@ -73,6 +80,18 @@ export class MemoryLibraryClient implements LibraryClient {
 
   removeFromSaga(bookId: string): Promise<Book> {
     return this.run(() => this.books.removeFromSaga(bookId));
+  }
+
+  addReading(bookId: string, input: NewReadingInput): Promise<Book> {
+    return this.run(() => this.readings.add(bookId, createReadingSchema.parse(input)));
+  }
+
+  updateReading(bookId: string, readingId: string, changes: ReadingChangesInput): Promise<Book> {
+    return this.run(() => this.readings.update(bookId, readingId, updateReadingSchema.parse(changes)));
+  }
+
+  deleteReading(bookId: string, readingId: string): Promise<Book> {
+    return this.run(() => this.readings.remove(bookId, readingId));
   }
 
   listSagas(): Promise<Saga[]> {

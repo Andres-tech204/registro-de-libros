@@ -93,7 +93,7 @@ describe('Sacar un libro de su saga', () => {
 describe('Sacar de su saga un libro sin saga es un conflicto', () => {
   it('libro sin saga → 409 NOT_IN_SAGA sin cambios', async () => {
     const { createBook, remove, getBook } = await world();
-    const b = await createBook({ status: 'leido', rating: 7, year: 1965 });
+    const b = await createBook({ year: 1965, standalone: true });
     const res = await remove(b.id);
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('NOT_IN_SAGA');

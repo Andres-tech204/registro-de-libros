@@ -1,14 +1,12 @@
 import type { InMemoryStore } from '../store/in-memory-store.js';
-import { ConflictError, NotFoundError, ValidationError } from './errors.js';
-import type { Book, Status } from './types.js';
+import { ConflictError, NotFoundError } from './errors.js';
+import type { Book } from './types.js';
 
 /** Datos ya validados en forma (tipos y rangos) por la capa HTTP. */
 export interface NewBook {
   title: string;
   author: string;
   year?: number | null;
-  status?: Status;
-  rating?: number | null;
   standalone?: boolean;
   sagaId?: string | null;
   order?: number | null;
@@ -18,8 +16,6 @@ export interface BookChanges {
   title?: string;
   author?: string;
   year?: number | null;
-  status?: Status;
-  rating?: number | null;
   standalone?: boolean;
 }
 
@@ -42,13 +38,14 @@ export class BookService {
       title: input.title,
       author: input.author,
       year: input.year ?? null,
-      status: input.status ?? 'por_leer',
-      rating: input.rating ?? null,
+      // El estado y la nota se derivan de las lecturas (ver `ReadingService`).
+      status: 'por_leer',
+      rating: null,
       standalone: input.standalone ?? false,
       sagaId: null,
       order: null,
+      readings: [],
     };
-    assertRatingAllowed(book);
 
     const sagaId = input.sagaId ?? null;
     const order = input.order ?? null;
@@ -70,17 +67,8 @@ export class BookService {
     if (changes.author !== undefined) next.author = changes.author;
     if (changes.year !== undefined) next.year = changes.year;
     if (changes.standalone !== undefined) next.standalone = changes.standalone;
-    if (changes.status !== undefined) next.status = changes.status;
-
-    if (changes.rating !== undefined) {
-      next.rating = changes.rating;
-    } else if (current.status === 'leido' && next.status !== 'leido') {
-      // Salir de "leído" borra la nota (p. ej. al empezar a releer).
-      next.rating = null;
-    }
 
     // Las reglas se comprueban sobre el estado resultante, antes de guardar nada.
-    assertRatingAllowed(next);
     if (next.standalone && next.sagaId !== null) {
       throw new ConflictError(
         'BOOK_IN_SAGA',
@@ -139,13 +127,5 @@ export class BookService {
     if (taken) {
       throw new ConflictError('ORDER_TAKEN', `Ya hay otro libro con el orden ${order} en esa saga`);
     }
-  }
-}
-
-function assertRatingAllowed(book: Book): void {
-  if (book.rating !== null && book.status !== 'leido') {
-    throw new ValidationError('La nota solo se puede poner a un libro con estado "leido"', [
-      { field: 'rating', message: `No se admite nota con estado "${book.status}"` },
-    ]);
   }
 }

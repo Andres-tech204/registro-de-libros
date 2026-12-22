@@ -1,14 +1,12 @@
 import type { ErrorDetail } from '../domain/errors.js';
-import type { Book, Saga, Status } from '../domain/types.js';
+import type { Book, Reading, Saga, Status } from '../domain/types.js';
 
-export type { Book, ErrorDetail, Saga, Status };
+export type { Book, ErrorDetail, Reading, Saga, Status };
 
 export interface NewBookInput {
   title: string;
   author: string;
   year?: number | null;
-  status?: Status;
-  rating?: number | null;
   standalone?: boolean;
   sagaId?: string | null;
   order?: number | null;
@@ -18,9 +16,25 @@ export interface BookChangesInput {
   title?: string;
   author?: string;
   year?: number | null;
-  status?: Status;
-  rating?: number | null;
   standalone?: boolean;
+}
+
+/** Lectura nueva: terminada si `finished` es true o hay `finishedAt`; si no, en curso. */
+export interface NewReadingInput {
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  finished?: boolean;
+  rating?: number | null;
+  review?: string | null;
+}
+
+/** Cambios de una lectura. `finished` solo admite true: una lectura terminada no se reabre. */
+export interface ReadingChangesInput {
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  finished?: true;
+  rating?: number | null;
+  review?: string | null;
 }
 
 export interface NewSagaInput {
@@ -43,6 +57,7 @@ export type ClientErrorCode =
   | 'ALREADY_IN_POSITION'
   | 'ORDER_TAKEN'
   | 'NOT_IN_SAGA'
+  | 'READING_IN_PROGRESS'
   | 'NETWORK_ERROR'
   | 'UNKNOWN_ERROR';
 
@@ -70,6 +85,11 @@ export interface LibraryClient {
   deleteBook(id: string): Promise<void>;
   assignToSaga(bookId: string, sagaId: string, order: number): Promise<Book>;
   removeFromSaga(bookId: string): Promise<Book>;
+
+  /** Las operaciones de lecturas devuelven el libro completo, con estado y nota recalculados. */
+  addReading(bookId: string, input: NewReadingInput): Promise<Book>;
+  updateReading(bookId: string, readingId: string, changes: ReadingChangesInput): Promise<Book>;
+  deleteReading(bookId: string, readingId: string): Promise<Book>;
 
   listSagas(): Promise<Saga[]>;
   getSaga(id: string): Promise<Saga>;

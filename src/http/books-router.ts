@@ -1,8 +1,15 @@
 import { Router } from 'express';
 import type { BookService } from '../domain/book-service.js';
-import { assignSagaSchema, createBookSchema, updateBookSchema } from './schemas.js';
+import type { ReadingService } from '../domain/reading-service.js';
+import {
+  assignSagaSchema,
+  createBookSchema,
+  createReadingSchema,
+  updateBookSchema,
+  updateReadingSchema,
+} from './schemas.js';
 
-export function booksRouter(books: BookService): Router {
+export function booksRouter(books: BookService, readings: ReadingService): Router {
   const router = Router();
 
   router.post('/', (req, res) => {
@@ -34,6 +41,22 @@ export function booksRouter(books: BookService): Router {
 
   router.delete('/:id/saga', (req, res) => {
     res.json(books.removeFromSaga(req.params.id));
+  });
+
+  // Las operaciones de lecturas responden con el libro completo (estado y nota recalculados).
+  // Sin cuerpo equivale a `{}`: todos los campos de una lectura son opcionales.
+  router.post('/:id/readings', (req, res) => {
+    const input = createReadingSchema.parse(req.body ?? {});
+    res.status(201).json(readings.add(req.params.id, input));
+  });
+
+  router.patch('/:id/readings/:readingId', (req, res) => {
+    const changes = updateReadingSchema.parse(req.body ?? {});
+    res.json(readings.update(req.params.id, req.params.readingId, changes));
+  });
+
+  router.delete('/:id/readings/:readingId', (req, res) => {
+    res.json(readings.remove(req.params.id, req.params.readingId));
   });
 
   return router;

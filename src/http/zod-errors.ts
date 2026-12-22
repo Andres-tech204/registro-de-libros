@@ -5,7 +5,7 @@ import { type ErrorDetail, ValidationError } from '../domain/errors.js';
 export function zodDetails(error: ZodError): ErrorDetail[] {
   return error.issues.flatMap((issue) => {
     if (issue.code === 'unrecognized_keys') {
-      return issue.keys.map((key) => ({ field: key, message: 'Campo no reconocido' }));
+      return issue.keys.map((key) => ({ field: key, message: `El campo «${key}» no se reconoce` }));
     }
     const field = issue.path.length > 0 ? issue.path.join('.') : '(cuerpo)';
     return [{ field, message: issue.message }];

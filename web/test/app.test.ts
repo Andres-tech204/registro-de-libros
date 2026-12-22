@@ -3,19 +3,32 @@ import { waitFor, within } from '@testing-library/dom';
 import { describe, expect, it } from 'vitest';
 import { ClientError, type LibraryClient } from '../../src/client/library-client.js';
 import { MemoryLibraryClient } from '../../src/client/memory-client.js';
-import { click, field, type Harness, mount, press, type } from './harness.js';
+import { click, field, type Harness, mount, press, TODAY, type } from './harness.js';
 
 function bookFormIn(container: HTMLElement): HTMLFormElement {
   return container.querySelector('form') as HTMLFormElement;
 }
 
-async function addBook(t: Harness, values: { title: string; author: string; year?: string; status?: string; rating?: string }) {
+interface NewBookValues {
+  title: string;
+  author: string;
+  year?: string;
+  /** Opción de lectura: 'none' (Por leer), 'start' (Empezar a leer) o 'read' (Ya lo leí). */
+  initial?: 'none' | 'start' | 'read';
+  finishedAt?: string;
+  rating?: string;
+  review?: string;
+}
+
+async function addBook(t: Harness, values: NewBookValues) {
   const form = within(t.booksSection()).getByRole('form', { name: 'Añadir libro' });
   type(field(form, 'Título'), values.title);
   type(field(form, 'Autor'), values.author);
   if (values.year) type(field(form, 'Año'), values.year);
-  if (values.status) type(field(form, 'Estado'), values.status);
+  if (values.initial) type(field(form, 'Lectura'), values.initial);
+  if (values.finishedAt) type(field(form, 'Fecha de fin'), values.finishedAt);
   if (values.rating) type(field(form, /^Nota/), values.rating);
+  if (values.review) type(field(form, 'Reseña'), values.review);
   press(form, 'Guardar');
   await t.settle();
 }
@@ -47,28 +60,83 @@ describe('página principal', () => {
 });
 
 describe('añadir un libro con un formulario', () => {
-  it('Añadir un libro: aparece con su estado y nota, y el formulario se vacía', async () => {
+  it('Añadir un libro: ya leído con nota 9 y sin fecha; el formulario se vacía', async () => {
     const t = await mount();
-    await addBook(t, { title: 'Dune', author: 'Frank Herbert', year: '1965', status: 'leido', rating: '9' });
+    await addBook(t, { title: 'Dune', author: 'Frank Herbert', year: '1965', initial: 'read', rating: '9' });
     expect(t.bookItem('Dune').textContent).toContain('Frank Herbert · 1965 · Leído, nota 9/10');
+    const [book] = await t.client.listBooks();
+    expect(book?.readings).toEqual([
+      { id: expect.any(String), startedAt: null, finishedAt: null, finished: true, rating: 9, review: null },
+    ]);
     const form = within(t.booksSection()).getByRole('form', { name: 'Añadir libro' });
     expect(field(form, 'Título').value).toBe('');
     expect(field(form, 'Autor').value).toBe('');
     expect(field(form, 'Año').value).toBe('');
-    expect((field(form, 'Estado') as unknown as HTMLSelectElement).value).toBe('por_leer');
+    expect((field(form, 'Lectura') as unknown as HTMLSelectElement).value).toBe('none');
+    expect(field(form, /^Nota/).value).toBe('');
   });
 
-  it('Nota solo con estado Leído: se deshabilita y se vacía', async () => {
+  it('Añadir un libro ya leído con fecha y reseña', async () => {
+    const t = await mount();
+    await addBook(t, { title: 'Dune', author: 'F', initial: 'read', finishedAt: '2024-03-10', rating: '8', review: ' Muy buena ' });
+    const [book] = await t.client.listBooks();
+    expect(book?.readings[0]).toMatchObject({ finishedAt: '2024-03-10', finished: true, rating: 8, review: 'Muy buena' });
+  });
+
+  it('Añadir un libro por leer: sin nota ni lecturas', async () => {
+    const t = await mount();
+    await addBook(t, { title: 'Dune', author: 'Frank Herbert' });
+    expect(t.bookItem('Dune').textContent).toContain('Por leer');
+    expect(t.bookItem('Dune').textContent).not.toContain('nota');
+    expect((await t.client.listBooks())[0]?.readings).toEqual([]);
+  });
+
+  it('Empezar a leer al añadir: la fecha de inicio es hoy y el libro aparece como Leyendo', async () => {
     const t = await mount();
     const form = within(t.booksSection()).getByRole('form', { name: 'Añadir libro' });
-    const rating = field(form, /^Nota/);
-    expect(rating.disabled).toBe(true);
-    type(field(form, 'Estado'), 'leido');
-    expect(rating.disabled).toBe(false);
-    type(rating, '7');
-    type(field(form, 'Estado'), 'leyendo');
-    expect(rating.disabled).toBe(true);
-    expect(rating.value).toBe('');
+    type(field(form, 'Lectura'), 'start');
+    expect(field(form, 'Fecha de inicio').value).toBe(TODAY);
+    await addBook(t, { title: 'Dune', author: 'Frank Herbert' });
+    expect(t.bookItem('Dune').textContent).toContain('Leyendo');
+    expect((await t.client.listBooks())[0]?.readings[0]).toMatchObject({ startedAt: TODAY, finished: false });
+  });
+
+  it('Nota solo con estado Leído: nota y reseña solo se muestran con "Ya lo leí" y no se envían en otro caso', async () => {
+    const t = await mount();
+    const form = within(t.booksSection()).getByRole('form', { name: 'Añadir libro' });
+    const visible = (label: string | RegExp) => !(field(form, label).closest('.subfields') as HTMLElement).hidden;
+    expect(visible(/^Nota/)).toBe(false);
+    expect(visible('Reseña')).toBe(false);
+    type(field(form, 'Lectura'), 'read');
+    expect(visible(/^Nota/)).toBe(true);
+    expect(visible('Reseña')).toBe(true);
+    type(field(form, /^Nota/), '7');
+    type(field(form, 'Reseña'), 'Bien');
+    type(field(form, 'Lectura'), 'start');
+    expect(visible(/^Nota/)).toBe(false);
+    await addBook(t, { title: 'Dune', author: 'F' });
+    expect((await t.client.listBooks())[0]?.readings[0]).toMatchObject({ finished: false, rating: null, review: null });
+  });
+
+  it('una nota inválida se indica junto al campo y no se crea el libro', async () => {
+    const t = await mount();
+    await addBook(t, { title: 'Dune', author: 'F', initial: 'read', rating: '11' });
+    const form = within(t.booksSection()).getByRole('form', { name: 'Añadir libro' });
+    expect((field(form, /^Nota/).closest('.field') as HTMLElement).textContent).toContain('del 1 al 10');
+    expect(await t.client.listBooks()).toEqual([]);
+  });
+
+  it('Falla la lectura inicial: el libro aparece sin esa lectura y se avisa', async () => {
+    const memory = new MemoryLibraryClient();
+    const failing: LibraryClient = Object.assign(Object.create(memory), {
+      addReading: () => Promise.reject(new ClientError('NETWORK_ERROR', 'No se pudo conectar con el servidor.')),
+    });
+    const t = await mount(failing);
+    await addBook(t, { title: 'Dune', author: 'F', initial: 'read', rating: '9' });
+    expect(t.bookItem('Dune').textContent).toContain('Por leer');
+    const alert = within(t.booksSection()).getAllByRole('alert')[0] as HTMLElement;
+    expect(alert.textContent).toContain('Se añadió «Dune», pero no se pudo registrar su lectura');
+    expect(alert.textContent).toContain('«Lecturas»');
   });
 
   it('Faltan datos obligatorios: no se crea y se indica junto al campo', async () => {
@@ -93,9 +161,10 @@ describe('añadir un libro con un formulario', () => {
 });
 
 describe('editar un libro', () => {
-  it('Cambiar de "Leído" por error: avisa de que se borrará la nota y la recupera al volver a "Leído"', async () => {
+  it('Corregir el año: conserva estado, nota y lecturas, enviando solo lo cambiado', async () => {
     const client = new MemoryLibraryClient();
-    const book = await client.createBook({ title: 'Dune', author: 'Frank Herbert', status: 'leido', rating: 8 });
+    const book = await client.createBook({ title: 'Dune', author: 'Frank Herbert', year: 1965 });
+    const withReading = await client.addReading(book.id, { finished: true, rating: 8 });
     const calls: unknown[] = [];
     const spy: LibraryClient = Object.assign(Object.create(client), {
       updateBook: (id: string, changes: unknown) => {
@@ -106,58 +175,38 @@ describe('editar un libro', () => {
     const t = await mount(spy);
     press(t.bookItem('Dune'), 'Editar «Dune»');
     const form = bookFormIn(t.booksSection().querySelector('ul') as HTMLElement);
-    const ratingField = field(form, /^Nota/).closest('.field') as HTMLElement;
-    expect(ratingField.textContent).not.toContain('se borrará');
-
-    type(field(form, 'Estado'), 'leyendo');
-    expect(field(form, /^Nota/).value).toBe('');
-    expect(ratingField.textContent).toContain('Al guardar se borrará la nota (8).');
-
-    type(field(form, 'Estado'), 'leido');
-    expect(field(form, /^Nota/).value).toBe('8');
-    expect(ratingField.textContent).not.toContain('se borrará');
-
+    type(field(form, 'Año'), '1966');
     press(form, 'Guardar cambios');
     await t.settle();
-    expect(calls).toEqual([]);
-    expect(await client.getBook(book.id)).toMatchObject({ status: 'leido', rating: 8 });
+    expect(calls).toEqual([{ year: 1966 }]);
+    expect(t.bookItem('Dune').textContent).toContain('1966 · Leído, nota 8/10');
+    expect(await client.getBook(book.id)).toEqual({ ...withReading, year: 1966 });
   });
 
-  it('al crear, la nota escrita se recupera si se vuelve a "Leído" y se avisa de que no se guardará', async () => {
-    const t = await mount();
-    const form = within(t.booksSection()).getByRole('form', { name: 'Añadir libro' });
-    type(field(form, 'Estado'), 'leido');
-    type(field(form, /^Nota/), '7');
-    type(field(form, 'Estado'), 'por_leer');
-    expect((field(form, /^Nota/).closest('.field') as HTMLElement).textContent).toContain(
-      'La nota (7) solo se guarda con el estado «Leído».',
-    );
-    type(field(form, 'Estado'), 'leido');
-    expect(field(form, /^Nota/).value).toBe('7');
-  });
-
-  it('Empezar a releer un libro: pasa a "Leyendo" y sin nota, enviando solo lo cambiado', async () => {
+  it('Empezar a releer un libro: el formulario no ofrece estado ni nota', async () => {
     const client = new MemoryLibraryClient();
-    const book = await client.createBook({ title: 'Dune', author: 'Frank Herbert', status: 'leido', rating: 8 });
-    const calls: unknown[] = [];
-    const spy: LibraryClient = Object.assign(Object.create(client), {
-      updateBook: (id: string, changes: unknown) => {
-        calls.push(changes);
-        return client.updateBook(id, changes as never);
-      },
-    });
-    const t = await mount(spy);
+    const book = await client.createBook({ title: 'Dune', author: 'Frank Herbert' });
+    await client.addReading(book.id, { finished: true, rating: 8 });
+    const t = await mount(client);
     press(t.bookItem('Dune'), 'Editar «Dune»');
     const form = bookFormIn(t.booksSection().querySelector('ul') as HTMLElement);
-    expect(field(form, 'Título').value).toBe('Dune');
-    expect(field(form, /^Nota/).value).toBe('8');
-    type(field(form, 'Estado'), 'leyendo');
+    expect(within(form).queryByLabelText('Estado')).toBeNull();
+    expect(within(form).queryByLabelText(/^Nota/)).toBeNull();
+    expect(within(form).queryByLabelText('Lectura')).toBeNull();
+  });
+
+  it('Cambiar de "Leído" por error: guardar cambiando solo el título conserva la nota', async () => {
+    const client = new MemoryLibraryClient();
+    const book = await client.createBook({ title: 'Dune', author: 'Frank Herbert' });
+    await client.addReading(book.id, { finished: true, rating: 8 });
+    const t = await mount(client);
+    press(t.bookItem('Dune'), 'Editar «Dune»');
+    const form = bookFormIn(t.booksSection().querySelector('ul') as HTMLElement);
+    type(field(form, 'Título'), 'Dune (edición revisada)');
     press(form, 'Guardar cambios');
     await t.settle();
-    expect(calls).toEqual([{ status: 'leyendo' }]);
-    expect(t.bookItem('Dune').textContent).toContain('Leyendo');
-    expect(t.bookItem('Dune').textContent).not.toContain('nota');
-    expect(await client.getBook(book.id)).toMatchObject({ status: 'leyendo', rating: null });
+    expect(await client.getBook(book.id)).toMatchObject({ title: 'Dune (edición revisada)', status: 'leido', rating: 8 });
+    expect((await client.getBook(book.id)).readings).toHaveLength(1);
   });
 
   it('Cancelar la edición: conserva el título original', async () => {
@@ -449,6 +498,49 @@ describe('mensajes de error comprensibles', () => {
     expect(await t.client.listBooks()).toEqual([]);
   });
 
+  it('Libro con todo números: cada error junto a su campo y no se crea', async () => {
+    const t = await mount();
+    await addBook(t, { title: '123', author: '456', year: '789' });
+    const form = within(t.booksSection()).getByRole('form', { name: 'Añadir libro' });
+    const errorOf = (label: string) => (field(form, label).closest('.field') as HTMLElement).querySelector('.field-error')?.textContent;
+    expect(errorOf('Título')).toBe('Debe contener al menos una letra.');
+    expect(errorOf('Autor')).toBe('No puede contener cifras.');
+    expect(errorOf('Año')).toBe('');
+    expect(within(form).getByRole('alert').textContent).toBe('Revisa los campos marcados.');
+    expect(await t.client.listBooks()).toEqual([]);
+  });
+
+  it('Saga con todo números: cada error junto a su campo y no se crea', async () => {
+    const t = await mount();
+    const form = within(t.sagasSection()).getByRole('form', { name: 'Crear saga' });
+    type(field(form, 'Nombre'), '123');
+    type(field(form, 'Autor'), '456');
+    press(form, 'Guardar');
+    await t.settle();
+    const errorOf = (label: string) => (field(form, label).closest('.field') as HTMLElement).querySelector('.field-error')?.textContent;
+    expect(errorOf('Nombre')).toBe('Debe contener al menos una letra.');
+    expect(errorOf('Autor')).toBe('No puede contener cifras.');
+    expect(await t.client.listSagas()).toEqual([]);
+  });
+
+  it('Campo no reconocido por página desactualizada: el aviso nombra el campo y sugiere recargar', async () => {
+    const memory = new MemoryLibraryClient();
+    // Simula una página antigua que todavía envía el estado al crear el libro.
+    const stale = new Proxy(memory, {
+      get(target, key, receiver) {
+        if (key === 'createBook') return (input: object) => target.createBook({ ...input, status: 'leido' } as never);
+        return Reflect.get(target, key, receiver);
+      },
+    }) as LibraryClient;
+    const t = await mount(stale);
+    await addBook(t, { title: 'Dune', author: 'Frank Herbert' });
+    const form = within(t.booksSection()).getByRole('form', { name: 'Añadir libro' });
+    expect(within(form).getByRole('alert').textContent).toBe(
+      'El campo «Estado» no se reconoce. Recarga la página por si está desactualizada.',
+    );
+    expect(await memory.listBooks()).toEqual([]);
+  });
+
   it('un elemento que ya no existe se avisa sin identificadores y la lista se actualiza', async () => {
     const t = await mount();
     const book = await t.client.createBook({ title: 'Dune', author: 'A' });
@@ -457,7 +549,7 @@ describe('mensajes de error comprensibles', () => {
     press(t.bookItem('Dune'), 'Borrar «Dune»');
     await t.settle();
     const alert = within(t.booksSection()).getAllByRole('alert')[0] as HTMLElement;
-    expect(alert.textContent).toBe('Ese libro o saga ya no existe. La lista se ha actualizado.');
+    expect(alert.textContent).toBe('Ese libro, saga o lectura ya no existe. La lista se ha actualizado.');
     expect(alert.textContent).not.toContain(book.id);
     expect(within(t.booksSection()).getByText(/Todavía no hay libros/)).toBeTruthy();
   });

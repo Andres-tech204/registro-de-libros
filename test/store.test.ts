@@ -3,7 +3,7 @@ import type { Book } from '../src/domain/types.js';
 import { InMemoryStore } from '../src/store/in-memory-store.js';
 
 const book = (id: string, title = id): Book => ({
-  id, title, author: 'A', year: null, status: 'por_leer', rating: null, standalone: false, sagaId: null, order: null,
+  id, title, author: 'A', year: null, status: 'por_leer', rating: null, standalone: false, sagaId: null, order: null, readings: [],
 });
 
 describe('InMemoryStore', () => {

@@ -39,14 +39,29 @@ describe('cambio de implementación sin tocar la interfaz', () => {
     await t.settle();
     expect(t.sagaTitles('Dune')).toEqual(['Hijos de Dune', 'El mesías de Dune']);
 
+    // Lecturas: empezar, terminar con nota y releer.
+    press(t.bookItem('Hijos de Dune'), 'Lecturas de «Hijos de Dune»');
+    const history = () => within(t.bookItem('Hijos de Dune')).getByRole('group', { name: 'Lecturas de «Hijos de Dune»' });
+    press(history(), 'Empezar a leer');
+    press(within(history()).getByRole('form'), 'Empezar');
+    await t.settle();
+    press(history(), 'Terminar la lectura de «Hijos de Dune»');
+    type(field(within(history()).getByRole('form'), /^Nota/), '8');
+    press(within(history()).getByRole('form'), 'Guardar');
+    await t.settle();
+    press(history(), 'Releer');
+    press(within(history()).getByRole('form'), 'Empezar');
+    await t.settle();
+    expect(t.bookItem('Hijos de Dune').textContent).toContain('Leyendo, nota 8/10');
+
     press(t.bookItem('Dune'), 'Borrar «Dune»');
     await t.settle();
     press(t.sagaItem('Dune'), 'Borrar la saga «Dune»');
     await t.settle();
 
-    expect((await client.listBooks()).map((b) => [b.title, b.sagaId])).toEqual([
-      ['El mesías de Dune', null],
-      ['Hijos de Dune', null],
+    expect((await client.listBooks()).map((b) => [b.title, b.sagaId, b.status, b.readings.length])).toEqual([
+      ['El mesías de Dune', null, 'por_leer', 0],
+      ['Hijos de Dune', null, 'leyendo', 2],
     ]);
     expect(await client.listSagas()).toEqual([]);
   });
