@@ -1,6 +1,7 @@
 # API de libros y sagas
 
-API REST en Node.js + TypeScript para registrar libros y las sagas a las que pertenecen.
+API REST en Node.js + TypeScript para registrar libros y las sagas a las que pertenecen, con una página web
+sencilla para gestionarlos desde el navegador.
 Los datos se guardan **en memoria**: se pierden al reiniciar el proceso.
 
 ## Instalación y scripts
@@ -9,15 +10,51 @@ Requiere Node.js 22.12 o superior (la versión exacta usada en desarrollo está 
 
 ```bash
 npm install
-npm run dev        # desarrollo con recarga (tsx watch)
-npm run build      # compila a dist/
-npm start          # ejecuta dist/server.js
+npm run dev        # desarrollo: recompila la página y reinicia el servidor al guardar
+npm run build      # compila la API a dist/ y la página a dist/web/
+npm run build:web  # compila solo la página
+npm start          # ejecuta dist/server.js (antes, npm run build)
 npm test           # tests (Vitest + Supertest)
-npm run typecheck  # comprobación de tipos
+npm run typecheck  # comprobación de tipos (API y página)
 npm run lint       # linter (Biome); los avisos también hacen fallar el comando
 ```
 
 El puerto se configura con la variable `PORT` (por defecto `3000`).
+
+## Página web
+
+Con el servidor en marcha, abre **http://localhost:3000/** en el navegador (también funciona en el móvil).
+
+- **Libros:** formulario "Añadir libro" (título y autor obligatorios; la nota solo se puede poner con estado
+  "Leído"), y en cada libro "Editar" y "Borrar". Si al editar un libro leído cambias su estado, se avisa de que
+  la nota se borrará al guardar, y vuelve a aparecer si regresas a "Leído".
+- **Sagas:** formulario "Crear saga", y en cada saga sus libros en orden de lectura con su número. Desde ahí:
+  - **Añadir libros:** muestra los libros que no están en la saga; haz clic en los que quieras. A cada uno se le
+    propone el siguiente orden libre, que puedes cambiar (admite decimales, por ejemplo 1.5).
+  - **Guardar orden** y **Sacar de la saga** en cada libro de la saga.
+  - **Editar** y **Borrar**. Al borrar una saga, sus libros se conservan sin saga.
+- Todo borrado pide confirmación. Los errores se muestran junto a lo que falló, sin perder lo escrito.
+
+La página la sirve el propio servidor desde `dist/web/`. Si no está compilada, `/` responde 404 y pide
+ejecutar `npm run build`; la API sigue funcionando.
+
+### Capa de datos (preparada para una PWA)
+
+La interfaz no llama a la API directamente: recibe un **cliente** (`LibraryClient`, en
+`src/client/library-client.ts`) y solo usa sus métodos (`listBooks`, `createBook`, `assignToSaga`…).
+
+| Implementación | Dónde | Uso |
+|----------------|-------|-----|
+| `HttpLibraryClient` | `src/client/http-client.ts` | La de hoy: llama a la API con `fetch`. |
+| `MemoryLibraryClient` | `src/client/memory-client.ts` | Sin servidor: usa en el navegador las mismas validaciones y reglas que la API. La usan los tests de la interfaz. |
+
+Las dos pasan la misma batería de tests de contrato (`test/client/contract.ts`), y la elección se hace en un
+único sitio, `web/src/main.ts`. Para la PWA se escribirá un cliente nuevo que guarde los datos en el
+dispositivo y se cambiará esa línea; la interfaz (`web/src/ui/`) se reutiliza tal cual. Ese cliente no será
+solo cambiar el almacén de `MemoryLibraryClient`: el dominio trabaja de forma síncrona y el almacenamiento del
+navegador (IndexedDB) es asíncrono. El plan previsto es cargar los datos en memoria al arrancar y guardarlos tras
+cada cambio (ver DT-17 en la deuda técnica). Un test impide que `web/src/ui/` use `fetch` o el almacenamiento del
+navegador, y otro que el dominio dependa de módulos de Node.
 
 ## Documentación interactiva
 
@@ -70,6 +107,7 @@ Cualquier campo no reconocido en el cuerpo de una petición se rechaza con 400.
 | `GET`    | `/sagas/{id}/books`   | Libros de la saga por `order` ascendente           | 200   |
 | `GET`    | `/docs`               | Documentación interactiva (Swagger UI)             | 200   |
 | `GET`    | `/openapi.json`       | Documento OpenAPI 3.1                              | 200   |
+| `GET`    | `/`                   | Página web para gestionar libros y sagas           | 200   |
 
 ## Reglas
 

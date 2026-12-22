@@ -1,0 +1,53 @@
+// @vitest-environment happy-dom
+import { within } from '@testing-library/dom';
+import { describe, expect, it } from 'vitest';
+import { MemoryLibraryClient } from '../../src/client/memory-client.js';
+import { click, field, mount, press, type } from './harness.js';
+
+describe('cambio de implementación sin tocar la interfaz', () => {
+  it('la interfaz completa funciona con MemoryLibraryClient, sin servidor', async () => {
+    const client = new MemoryLibraryClient();
+    const t = await mount(client);
+
+    const sagaForm = within(t.sagasSection()).getByRole('form', { name: 'Crear saga' });
+    type(field(sagaForm, 'Nombre'), 'Dune');
+    type(field(sagaForm, 'Autor'), 'Frank Herbert');
+    press(sagaForm, 'Guardar');
+    await t.settle();
+
+    for (const title of ['Dune', 'El mesías de Dune', 'Hijos de Dune']) {
+      const bookForm = within(t.booksSection()).getByRole('form', { name: 'Añadir libro' });
+      type(field(bookForm, 'Título'), title);
+      type(field(bookForm, 'Autor'), 'Frank Herbert');
+      press(bookForm, 'Guardar');
+      await t.settle();
+    }
+
+    press(t.sagaItem('Dune'), 'Añadir libros a «Dune»');
+    const panel = () => within(t.sagasSection()).getByRole('group', { name: 'Añadir libros a «Dune»' });
+    for (const title of ['Dune', 'El mesías de Dune', 'Hijos de Dune']) {
+      click(within(panel()).getByRole('button', { name: new RegExp(`^${title}`) }));
+    }
+    press(panel(), 'Añadir 3 libros');
+    await t.settle();
+    expect(t.sagaTitles('Dune')).toEqual(['Dune', 'El mesías de Dune', 'Hijos de Dune']);
+
+    type(field(t.sagaItem('Dune'), 'Orden de «Hijos de Dune»'), '0.5');
+    press(t.sagaItem('Dune'), 'Guardar orden de «Hijos de Dune»');
+    await t.settle();
+    press(t.sagaItem('Dune'), 'Sacar «Dune» de la saga');
+    await t.settle();
+    expect(t.sagaTitles('Dune')).toEqual(['Hijos de Dune', 'El mesías de Dune']);
+
+    press(t.bookItem('Dune'), 'Borrar «Dune»');
+    await t.settle();
+    press(t.sagaItem('Dune'), 'Borrar la saga «Dune»');
+    await t.settle();
+
+    expect((await client.listBooks()).map((b) => [b.title, b.sagaId])).toEqual([
+      ['El mesías de Dune', null],
+      ['Hijos de Dune', null],
+    ]);
+    expect(await client.listSagas()).toEqual([]);
+  });
+});

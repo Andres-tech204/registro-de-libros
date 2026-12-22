@@ -1,6 +1,9 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { DomainError, type ErrorDetail } from '../domain/errors.js';
+import { validationErrorFromZod } from './zod-errors.js';
+
+export { zodDetails } from './zod-errors.js';
 
 interface ErrorBody {
   error: { code: string; message: string; details?: ErrorDetail[] };
@@ -8,16 +11,6 @@ interface ErrorBody {
 
 function body(code: string, message: string, details?: ErrorDetail[]): ErrorBody {
   return { error: details ? { code, message, details } : { code, message } };
-}
-
-export function zodDetails(error: ZodError): ErrorDetail[] {
-  return error.issues.flatMap((issue) => {
-    if (issue.code === 'unrecognized_keys') {
-      return issue.keys.map((key) => ({ field: key, message: 'Campo no reconocido' }));
-    }
-    const field = issue.path.length > 0 ? issue.path.join('.') : '(cuerpo)';
-    return [{ field, message: issue.message }];
-  });
 }
 
 function hasHttpStatus(err: unknown): err is { status: number; type?: string } {
@@ -34,9 +27,8 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, _req, res, _next
     return;
   }
   if (err instanceof ZodError) {
-    const details = zodDetails(err);
-    const summary = details.map((d) => `${d.field}: ${d.message}`).join('; ');
-    res.status(400).json(body('VALIDATION_ERROR', `Datos inválidos (${summary})`, details));
+    const validation = validationErrorFromZod(err);
+    res.status(400).json(body(validation.code, validation.message, validation.details));
     return;
   }
   // Errores del parser JSON de Express (cuerpo mal formado, demasiado grande...).

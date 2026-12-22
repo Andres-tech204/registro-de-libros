@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { InMemoryStore } from '../store/in-memory-store.js';
 import { NotFoundError } from './errors.js';
 import type { Book, Saga } from './types.js';
@@ -27,7 +26,7 @@ export class SagaService {
   }
 
   create(input: NewSaga): Saga {
-    const saga: Saga = { id: randomUUID(), name: input.name, author: input.author };
+    const saga: Saga = { id: globalThis.crypto.randomUUID(), name: input.name, author: input.author };
     this.store.saveSaga(saga);
     return saga;
   }
