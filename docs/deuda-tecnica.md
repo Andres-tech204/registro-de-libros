@@ -7,7 +7,8 @@ DT-16 a DT-20 son lo pendiente tras la página web (cambio `add-web-ui`), sobre 
 DT-21 a DT-33 son los hallazgos de severidad baja o nit de la revisión final de la página (2026-12-22); los de
 severidad media (aviso y recuperación de la nota, carga inicial sin conexión y plan de la PWA) ya están resueltos.
 DT-37 y DT-38 son lo pendiente tras la PWA (cambio `add-pwa-offline`), que resolvió DT-16 y DT-17. La copia de
-seguridad (cambio `add-data-backup`) resolvió en parte DT-37 y dejó DT-39.
+seguridad (cambio `add-data-backup`) resolvió en parte DT-37 y dejó DT-39. DT-40 es lo pendiente tras publicar en
+Render (cambio `publish-render`).
 DT-34 y DT-35 son lo pendiente tras el historial de lecturas (cambio `add-reading-history`). Ese cambio sustituyó
 el estado y la nota editables del libro por lecturas, así que el aviso de que la nota se borraba al cambiar de
 estado ya no existe: releer nunca borra nada.
@@ -58,3 +59,4 @@ deben hacerse con un cambio nuevo de OpenSpec que actualice las specs.
 | DT-37 | PWA | **Copia de seguridad resuelta en `add-data-backup`** (exportar e importar). Los datos solo están en el navegador del dispositivo: borrar los datos del navegador o cambiar de dispositivo los pierde si no hay una copia reciente. En Safari/iOS, una web no instalada que no se abre en 7 días puede perder sus datos. | Baja | Instalar la app en la pantalla de inicio (ya se pide almacenamiento persistente) y exportar copias de vez en cuando. Si hiciera falta, un recordatorio de «hace N días que no haces copia». |
 | DT-38 | PWA | Cada operación lee y escribe todos los datos. Sobra para cientos de libros, pero con muchos miles cada acción tardaría más. | Nit | Si hiciera falta, guardar en memoria la última versión leída y comprobar solo un contador de cambios antes de recargar. |
 | DT-39 | Copia | Al importar, el respaldo automático se lee justo antes de reemplazar, pero con otra pestaña abierta un cambio hecho en ese intervalo (milisegundos) se perdería sin quedar en el respaldo. La app tampoco puede saber si el navegador completó la descarga del respaldo (por ejemplo, en iOS con la app instalada). | Nit | Leer el respaldo y reemplazar bajo el mismo cerrojo, con la descarga en medio; y en iOS recomendar exportar a mano antes de importar (ya está en el README). |
+| DT-40 | Publicación | No hay comprobación automática de los pull requests: la cuenta de GitHub no puede ejecutar GitHub Actions por ahora, y Render solo comprueba al compilar lo que publica desde `main`. Un cambio roto se detecta al hacer push a `main` (Render no lo publica), no antes. | Baja | Cuando GitHub Actions esté disponible, un flujo que pase typecheck, lint y tests en cada pull request (sin publicar). |

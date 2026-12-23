@@ -1,0 +1,27 @@
+# Blueprint de Render: publica la página (dist/web) como sitio estático con HTTPS.
+# En cada commit a main: instala, pasa typecheck, lint y tests, y compila. Si algo falla,
+# Render cancela la publicación y sigue en línea la versión anterior.
+# Sin vistas previas de pull request (no se declara `previews`). No publica la API ni Swagger.
+services:
+  - type: web
+    runtime: static
+    name: registro-de-libros
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm ci --include=dev && npm run typecheck && npm run lint && npm test && npm run build
+    staticPublishPath: ./dist/web
+    envVars:
+      # La misma versión que .nvmrc.
+      - key: NODE_VERSION
+        value: 22.22.0
+    headers:
+      # Que el navegador revalide siempre la página y el service worker, para detectar versiones nuevas.
+      - path: /
+        name: Cache-Control
+        value: no-cache
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache

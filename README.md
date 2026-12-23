@@ -214,6 +214,41 @@ repositorio, no hace falta preparar nada: `node_modules/`, `dist/` y `coverage/`
 Ten en cuenta que los commits llevan el nombre y el correo configurados en git, y en un repositorio público
 cualquiera puede verlos.
 
+## Publicar en Render
+
+La página se publica en [Render](https://render.com) como sitio estático con HTTPS. La configuración está en
+`render.yaml` (un *Blueprint*):
+
+| Cuándo | Qué hace Render |
+|--------|-----------------|
+| Commit a `main` | `npm ci`, typecheck, lint, tests y compilación. Si todo va bien, publica `dist/web/`. |
+| Falla cualquier paso | No publica; sigue en línea la versión anterior. |
+| Otra rama o pull request | Nada (sin vistas previas). |
+
+- Solo se publica la página (`index.html`, `app.js`, estilos, manifiesto, iconos y service worker). La API, Swagger
+  y el código fuente no.
+- `index.html` y `sw.js` se sirven con `Cache-Control: no-cache`, así que la app instalada detecta enseguida cada
+  versión nueva y muestra «Hay una versión nueva».
+
+**Crear el sitio (una sola vez):**
+
+1. Crea una cuenta en https://render.com (puedes entrar con GitHub).
+2. En el panel de Render: **New → Blueprint**. Conecta GitHub si te lo pide y da acceso al repositorio
+   `registro-de-libros`.
+3. Elige el repositorio: Render lee `render.yaml` y muestra el sitio `registro-de-libros`. Pulsa
+   **Deploy Blueprint** (o **Apply**).
+4. Espera a que la primera publicación quede en **Live**. La dirección aparece arriba en la página del sitio
+   (`https://registro-de-libros.onrender.com` o, si ese nombre está ocupado, una parecida con un sufijo).
+
+**Después:**
+
+- **Ver si una publicación fue bien:** en el sitio, pestaña **Events** o **Deploys**. Si falló, ahí está la salida
+  de cada paso (por ejemplo, qué test falló).
+- **Publicar otra vez a mano:** **Manual Deploy → Deploy latest commit**.
+- **Si GitHub no deja conectar Render:** crea el sitio con **New → Static Site → Public Git Repository** y la URL
+  `https://github.com/Andres-tech204/registro-de-libros`, con el comando de compilación y la carpeta
+  `dist/web` de `render.yaml`. Así no publica solo en cada commit: hay que usar **Manual Deploy**.
+
 ## Instalar la app en el teléfono
 
 Hace falta abrir la versión publicada por **HTTPS** (aún no está publicada).
