@@ -72,3 +72,6 @@ ol.readings > li { border: 1px solid var(--border); border-radius: 6px; padding:
 ol.readings > li.current { border-color: var(--accent); background: var(--selected); }
 .reading-dates { font-weight: 600; }
 .review { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.update-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--accent); border-radius: 10px; background: var(--selected); }
+@media (min-width: 800px) { .update-banner, main > .alert { grid-column: 1 / -1; } }

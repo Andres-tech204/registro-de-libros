@@ -40,3 +40,21 @@ describe('InMemoryStore', () => {
     expect(store.getSaga('s1')).toBeUndefined();
   });
 });
+
+describe('InMemoryStore: toData y fromData', () => {
+  it('ida y vuelta conserva los datos y el orden de creación, sin compartir objetos', () => {
+    const store = new InMemoryStore();
+    store.saveBook(book('b'));
+    store.saveBook(book('a'));
+    store.saveSaga({ id: 's2', name: 'Dos', author: 'A' });
+    store.saveSaga({ id: 's1', name: 'Uno', author: 'A' });
+    const data = store.toData();
+    expect(data.books.map((b) => b.id)).toEqual(['b', 'a']);
+    const copy = InMemoryStore.fromData(data);
+    expect(copy.toData()).toEqual(data);
+    expect(copy.listSagas().map((s) => s.id)).toEqual(['s2', 's1']);
+    (data.books[0] as Book).title = 'cambiado';
+    expect(copy.getBook('b')?.title).toBe('b');
+    expect(store.getBook('b')?.title).toBe('b');
+  });
+});

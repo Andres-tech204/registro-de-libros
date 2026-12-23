@@ -23,7 +23,11 @@ El puerto se configura con la variable `PORT` (por defecto `3000`).
 
 ## Página web
 
-Con el servidor en marcha, abre **http://localhost:3000/** en el navegador (también funciona en el móvil).
+Con el servidor en marcha, abre **http://localhost:3000/** en el navegador.
+
+> **Tus datos se guardan en el dispositivo**, en el navegador donde abres la página, no en el servidor. Aún no
+> hay copia de seguridad: si borras los datos del navegador o cambias de dispositivo, se pierden. Exportar e
+> importar llegará con el cambio `add-data-backup`; hasta entonces, no la uses con datos que no quieras perder.
 
 - **Libros:** formulario "Añadir libro" (título y autor obligatorios) con la opción **Lectura**: "Por leer",
   "Empezar a leer" (con la fecha de hoy) o "Ya lo leí" (fecha de fin opcional, nota y reseña). La lista se agrupa
@@ -56,12 +60,11 @@ La interfaz no llama a la API directamente: recibe un **cliente** (`LibraryClien
 | `HttpLibraryClient` | `src/client/http-client.ts` | La de hoy: llama a la API con `fetch`. |
 | `MemoryLibraryClient` | `src/client/memory-client.ts` | Sin servidor: usa en el navegador las mismas validaciones y reglas que la API. La usan los tests de la interfaz. |
 
-Las dos pasan la misma batería de tests de contrato (`test/client/contract.ts`), y la elección se hace en un
-único sitio, `web/src/main.ts`. Para la PWA se escribirá un cliente nuevo que guarde los datos en el
-dispositivo y se cambiará esa línea; la interfaz (`web/src/ui/`) se reutiliza tal cual. Ese cliente no será
-solo cambiar el almacén de `MemoryLibraryClient`: el dominio trabaja de forma síncrona y el almacenamiento del
-navegador (IndexedDB) es asíncrono. El plan previsto es cargar los datos en memoria al arrancar y guardarlos tras
-cada cambio (ver DT-17 en la deuda técnica). Un test impide que `web/src/ui/` use `fetch` o el almacenamiento del
+Las tres pasan la misma batería de tests de contrato (`test/client/contract.ts`), y la elección se hace en un
+único sitio, `web/src/main.ts`. El cliente local, en cada operación, carga los datos guardados, aplica la
+operación con `MemoryLibraryClient` y, si cambió algo, los guarda antes de responder. Lo hace bajo un cerrojo
+compartido entre pestañas, para que una no borre los cambios de otra. Los datos llevan una versión de formato
+para poder migrarlos en el futuro. Un test impide que `web/src/ui/` use `fetch` o el almacenamiento del
 navegador, y otro que el dominio dependa de módulos de Node.
 
 ## Documentación interactiva

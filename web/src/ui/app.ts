@@ -15,6 +15,7 @@ import {
   bookForm,
   type FormHandle,
   type InitialReading,
+  present,
   type ReadingFormMode,
   type ReadingFormValues,
   readingForm,
@@ -34,6 +35,8 @@ export interface AppDeps {
 export interface AppHandle {
   /** Recarga los datos y repinta la página. */
   refresh(): Promise<void>;
+  /** Muestra el aviso «Hay una versión nueva»; `apply` se llama al pulsar «Actualizar». */
+  notifyUpdate(apply: () => void): void;
 }
 
 interface Selection {
@@ -48,6 +51,8 @@ interface State {
   books: Book[];
   sagas: Saga[];
   loadError: string | null;
+  /** Hay una versión nueva de la app: acción del botón «Actualizar». */
+  update: (() => void) | null;
   /** Ya se cargaron los datos alguna vez: si no, no hay listas que mostrar. */
   loaded: boolean;
   editingBook: { id: string; form: FormHandle<BookFormValues> } | null;
@@ -98,6 +103,7 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
     books: [],
     sagas: [],
     loadError: null,
+    update: null,
     loaded: false,
     editingBook: null,
     editingSaga: null,
@@ -500,7 +506,8 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
         adding.selection.splice(adding.selection.indexOf(item), 1);
       } catch (error) {
         item.error = userMessage(error);
-        if (errorCode(error) === 'NETWORK_ERROR') break;
+        // Sin conexión o sin poder guardar, los siguientes fallarían igual.
+        if (errorCode(error) === 'NETWORK_ERROR' || errorCode(error) === 'STORAGE_ERROR') break;
       }
     }
     if (adding.selection.length === 0) state.adding = null;
@@ -656,11 +663,30 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
         h('button', { type: 'button', onclick: () => void refresh() }, 'Reintentar'),
       );
     }
+    const banner = updateBanner();
     // Sin datos cargados no se muestran listas: "Todavía no hay libros" sería falso.
-    if (!state.loaded) root.replaceChildren(globalAlert);
-    else root.replaceChildren(globalAlert, booksSection(), sagasSection());
+    if (!state.loaded) root.replaceChildren(...present(banner, globalAlert));
+    else root.replaceChildren(...present(banner, globalAlert, booksSection(), sagasSection()));
+  }
+
+  /** Franja de versión nueva, si la hay. */
+  function updateBanner(): HTMLElement | null {
+    const apply = state.update;
+    if (!apply) return null;
+    const button = h('button', { type: 'button', class: 'primary' }, 'Actualizar');
+    button.addEventListener('click', () => {
+      button.disabled = true;
+      apply();
+    });
+    return h('div', { class: 'update-banner', role: 'status' }, h('span', {}, 'Hay una versión nueva.'), button);
   }
 
   await refresh();
-  return { refresh };
+  return {
+    refresh,
+    notifyUpdate(apply) {
+      state.update = apply;
+      render();
+    },
+  };
 }

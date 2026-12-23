@@ -1,4 +1,5 @@
 import type { InMemoryStore } from '../store/in-memory-store.js';
+import { newId } from './ids.js';
 import { ConflictError, NotFoundError } from './errors.js';
 import type { Book } from './types.js';
 
@@ -34,7 +35,7 @@ export class BookService {
 
   create(input: NewBook): Book {
     const book: Book = {
-      id: globalThis.crypto.randomUUID(),
+      id: newId(),
       title: input.title,
       author: input.author,
       year: input.year ?? null,

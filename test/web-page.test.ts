@@ -18,7 +18,7 @@ describe('página web en /', () => {
     const { http } = setup();
     const html = (await http().get('/')).text;
     const urls = [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)].map((m) => m[1] ?? '');
-    expect(urls.sort()).toEqual(['app.js', 'styles.css']);
+    expect(urls.sort()).toEqual(['app.js', 'icons/icon-192.png', 'icons/icon.svg', 'manifest.webmanifest', 'styles.css']);
     for (const url of urls) {
       expect(url).not.toMatch(/^(https?:)?\/\//);
       expect((await http().get(`/${url}`)).status, url).toBe(200);

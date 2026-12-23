@@ -47,7 +47,7 @@ export interface SagaChangesInput {
   author?: string;
 }
 
-/** Códigos de error: los de la API más `NETWORK_ERROR` (sin conexión) y `UNKNOWN_ERROR`. */
+/** Códigos de error: los de la API más `NETWORK_ERROR` (sin conexión), `STORAGE_ERROR` (almacenamiento del dispositivo) y `UNKNOWN_ERROR`. */
 export type ClientErrorCode =
   | 'VALIDATION_ERROR'
   | 'INVALID_JSON'
@@ -59,6 +59,7 @@ export type ClientErrorCode =
   | 'NOT_IN_SAGA'
   | 'READING_IN_PROGRESS'
   | 'NETWORK_ERROR'
+  | 'STORAGE_ERROR'
   | 'UNKNOWN_ERROR';
 
 /** Error de cualquier implementación del cliente. `message` está pensado para mostrarse al usuario. */

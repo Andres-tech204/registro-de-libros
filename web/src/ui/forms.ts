@@ -85,7 +85,7 @@ function readRating(input: HTMLInputElement): { value: number | null; error?: st
 }
 
 /** Nodos presentes, sin los campos que no aplican (null). */
-const present = (...nodes: (Node | null)[]): Node[] => nodes.filter((n): n is Node => n !== null);
+export const present = (...nodes: (Node | null)[]): Node[] => nodes.filter((n): n is Node => n !== null);
 
 const textOrNull = (value: string) => (value.trim() === '' ? null : value.trim());
 const dateOrNull = (value: string) => (value === '' ? null : value);

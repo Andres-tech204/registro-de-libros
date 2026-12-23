@@ -25,7 +25,7 @@ describe('aislamiento de la interfaz', () => {
 
   it.each(uiFiles)('%s no importa implementaciones concretas del cliente', (file) => {
     const imports = [...readFileSync(file, 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-    for (const path of imports) expect(path).not.toMatch(/http-client|memory-client/);
+    for (const path of imports) expect(path).not.toMatch(/http-client|memory-client|local-client|indexeddb-storage/);
   });
 });
 

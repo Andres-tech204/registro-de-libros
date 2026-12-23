@@ -1,4 +1,5 @@
 import type { InMemoryStore } from '../store/in-memory-store.js';
+import { newId } from './ids.js';
 import { ConflictError, type ErrorDetail, NotFoundError, ValidationError } from './errors.js';
 import { sortReadings, summarize } from './readings.js';
 import type { Book, Reading } from './types.js';
@@ -36,7 +37,7 @@ export class ReadingService {
       ]);
     }
     const reading: Reading = {
-      id: globalThis.crypto.randomUUID(),
+      id: newId(),
       startedAt: input.startedAt ?? null,
       finishedAt: input.finishedAt ?? null,
       finished: input.finished === true || input.finishedAt != null,

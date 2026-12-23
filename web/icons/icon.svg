@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Mis libros y sagas</title>
+  <rect width="512" height="512" rx="96" fill="#2f6f4e"/>
+  <polygon points="96,152 248,176 248,384 96,360" fill="#f6f4ef"/>
+  <polygon points="264,176 416,152 416,360 264,384" fill="#ffffff"/>
+  <polygon points="356,150 388,145 388,240 372,224 356,242" fill="#e0a526"/>
+</svg>
