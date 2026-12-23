@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import express from 'express';
 import request from 'supertest';
@@ -88,6 +88,25 @@ describe('service worker compilado', () => {
   it('en npm run dev (--watch) sw.js se da de baja a sí mismo', async () => {
     const off = await readFile('scripts/build-web.mjs', 'utf8');
     expect(off).toContain('self.registration.unregister()');
+  });
+});
+
+describe('qué se publica', () => {
+  it('la compilación de producción contiene solo la página, sin mapas de código fuente', async () => {
+    const files = (await readdir('dist/web', { recursive: true })).map((f) => f.replaceAll('\\', '/')).sort();
+    expect(files).toEqual([
+      'app.js',
+      'icons',
+      'icons/icon-192.png',
+      'icons/icon-512.png',
+      'icons/icon-maskable-512.png',
+      'icons/icon.svg',
+      'index.html',
+      'manifest.webmanifest',
+      'styles.css',
+      'sw.js',
+    ]);
+    expect(await readFile('dist/web/app.js', 'utf8')).not.toContain('sourceMappingURL');
   });
 });
 

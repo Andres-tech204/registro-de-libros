@@ -37,7 +37,8 @@ const options = {
   format: 'esm',
   target: 'es2022',
   outfile: `${outdir}/app.js`,
-  sourcemap: true,
+  // Mapa de código solo en desarrollo: la versión publicada no incluye el código fuente.
+  sourcemap: watch,
   minify: !watch,
   logLevel: watch ? 'info' : 'warning',
   define: { __PWA_ENABLED__: String(!watch) },
