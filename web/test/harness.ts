@@ -1,7 +1,7 @@
 import { fireEvent, waitFor, within } from '@testing-library/dom';
 import type { LibraryClient } from '../../src/client/library-client.js';
 import { MemoryLibraryClient } from '../../src/client/memory-client.js';
-import { type AppHandle, mountApp } from '../src/ui/app.js';
+import { type AppDeps, type AppHandle, mountApp } from '../src/ui/app.js';
 
 export interface Harness {
   root: HTMLElement;
@@ -25,7 +25,10 @@ export interface Harness {
 /** "Hoy" fijo en los tests, para los valores por defecto de las fechas de lectura. */
 export const TODAY = '2026-12-22';
 
-export async function mount(client: LibraryClient = new MemoryLibraryClient()): Promise<Harness> {
+export async function mount(
+  client: LibraryClient = new MemoryLibraryClient(),
+  extra: Partial<Omit<AppDeps, 'client' | 'confirm'>> = {},
+): Promise<Harness> {
   document.body.innerHTML = '<main id="app"></main>';
   const root = document.getElementById('app') as HTMLElement;
   const confirms: string[] = [];
@@ -33,6 +36,7 @@ export async function mount(client: LibraryClient = new MemoryLibraryClient()): 
   const app = await mountApp(root, {
     client,
     today: () => TODAY,
+    ...extra,
     confirm: (message) => {
       confirms.push(message);
       return answer;

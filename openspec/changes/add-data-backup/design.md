@@ -31,7 +31,7 @@ Es lo mismo que se guarda en IndexedDB más `app` y `exportedAt`, con sangría d
 
 ### 2. Validación en dos pasos, en `src/client/backup.ts`
 1. **Sobre:** JSON válido → objeto con `app === "mis-libros"` → `formatVersion` entero ≥ 1 y ≤ `FORMAT_VERSION` → migraciones con `MIGRATIONS` hasta la versión actual. Los errores de esta fase son mensajes generales («no es una copia de Mis libros», «es de una versión más nueva»).
-2. **Datos:** un esquema Zod estricto del modelo guardado (`Book` con `readings`, `Saga`) que reutiliza las mismas piezas de texto, año, nota, fecha y reseña que la API. Para ello se extraen de `src/http/schemas.ts` a un módulo compartido sin dependencias de Express (`src/domain/rules.ts` o similar), y la API los sigue usando igual. Después, reglas de conjunto:
+2. **Datos:** un esquema Zod estricto del modelo guardado (`Book` con `readings`, `Saga`) que reutiliza las mismas piezas de texto, año, nota, fecha y reseña que la API. Para ello se exportan desde `src/http/schemas.ts`, que ya no depende de Express y funciona en el navegador (lo comprueba `test/portability.test.ts`); la API los sigue usando igual. Después, reglas de conjunto:
    - identificadores únicos entre libros, entre sagas y entre las lecturas de cada libro;
    - `sagaId` apunta a una saga del fichero; `sagaId` y `order` van juntos; un libro independiente no tiene saga; el orden es único dentro de cada saga;
    - lecturas: `finishedAt` ⇒ terminada; sin terminar ⇒ sin nota ni reseña; fin ≥ inicio; como mucho una en curso por libro.
@@ -96,6 +96,12 @@ Los errores y el resultado se muestran dentro del apartado «Copia de seguridad�
 - **[Ficheros grandes]** → Unos miles de libros son pocos MB de JSON; se leen y validan en memoria sin problema. No se pone límite.
 - **[Mover las piezas de validación de `src/http/schemas.ts`]** → Podría cambiar sin querer los mensajes de la API. Mitigación: los tests actuales de la API cubren esos mensajes y deben seguir pasando sin cambios.
 - **[Los datos de la copia no están cifrados]** → Son títulos, notas y reseñas personales en un fichero normal. Se acepta; el README lo menciona.
+
+## Cambios durante la implementación
+
+- **Nombre del respaldo con segundos** (`…-HHMMSS.json`): en la prueba con Edge, dos importaciones en el mismo minuto dieron el mismo nombre y el segundo respaldo sobrescribió al primero.
+- **El selector de fichero queda fuera del bloqueo de los botones**: no todos los navegadores avisan cuando se cancela, y los botones se quedarían desactivados.
+- **Las piezas de validación no se movieron de módulo** (ver decisión 2).
 
 ## Migration Plan
 

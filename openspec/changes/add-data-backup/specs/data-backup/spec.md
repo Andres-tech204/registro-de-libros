@@ -82,11 +82,11 @@ Si el fichero es válido, la página SHALL pedir confirmación indicando cuánto
 - **THEN** no se descarga ningún respaldo y los datos no cambian
 
 ### Requirement: Respaldo automático antes de importar
-Tras confirmar, y antes de reemplazar, la página SHALL descargar un respaldo con todos los datos actuales en el mismo formato de copia, llamado `mis-libros-respaldo-AAAA-MM-DD-HHMM.json` con la fecha y hora locales. Si el dispositivo no tiene libros ni sagas, SHALL omitir el respaldo. Si no se pueden leer los datos actuales para el respaldo, SHALL cancelar la importación sin cambiar nada.
+Tras confirmar, y antes de reemplazar, la página SHALL descargar un respaldo con todos los datos actuales en el mismo formato de copia, llamado `mis-libros-respaldo-AAAA-MM-DD-HHMMSS.json` con la fecha y hora locales, con segundos para que dos respaldos seguidos no se sobrescriban. Si el dispositivo no tiene libros ni sagas, SHALL omitir el respaldo. Si no se pueden leer los datos actuales para el respaldo, SHALL cancelar la importación sin cambiar nada.
 
 #### Scenario: Respaldo descargado
-- **WHEN** hay datos y se confirma la importación a las 21:05 del 2026-12-23
-- **THEN** se descarga `mis-libros-respaldo-2026-12-23-2105.json` con los datos de antes de importar, y después se reemplazan
+- **WHEN** hay datos y se confirma la importación a las 21:05:00 del 2026-12-23
+- **THEN** se descarga `mis-libros-respaldo-2026-12-23-210500.json` con los datos de antes de importar, y después se reemplazan
 
 #### Scenario: Sin datos que respaldar
 - **WHEN** el dispositivo no tiene libros ni sagas y se confirma la importación
@@ -95,6 +95,10 @@ Tras confirmar, y antes de reemplazar, la página SHALL descargar un respaldo co
 #### Scenario: Restaurar el respaldo
 - **WHEN** se importa el fichero de respaldo descargado antes de una importación
 - **THEN** los datos vuelven a ser exactamente los de antes de aquella importación
+
+#### Scenario: Dos importaciones seguidas
+- **WHEN** se importan dos copias en el mismo minuto
+- **THEN** cada importación descarga su respaldo con un nombre distinto
 
 #### Scenario: No se pueden leer los datos para el respaldo
 - **WHEN** se confirma la importación y el dispositivo no permite leer los datos actuales

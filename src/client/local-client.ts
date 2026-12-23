@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
-import { InMemoryStore } from '../store/in-memory-store.js';
+import { InMemoryStore, type StoreData } from '../store/in-memory-store.js';
+import type { LibraryBackup } from './backup.js';
 import type { LibraryStorage } from './indexeddb-storage.js';
 import type {
   Book,
@@ -31,7 +32,7 @@ function browserLock(): LockFn {
  * sobre un almacén temporal) y, si modificó algo con éxito, lo guarda antes de resolver.
  * Si algo falla, el almacén temporal se descarta y lo guardado queda intacto.
  */
-export class LocalLibraryClient implements LibraryClient {
+export class LocalLibraryClient implements LibraryClient, LibraryBackup {
   /** Cola de este cliente: sus operaciones van de una en una aunque no haya Web Locks. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -60,6 +61,16 @@ export class LocalLibraryClient implements LibraryClient {
       await this.storage.save(store.toData());
       return result;
     });
+  }
+
+  /** Todos los datos guardados, en orden de creación (para la copia de seguridad). */
+  exportData(): Promise<StoreData> {
+    return this.lock(async () => InMemoryStore.fromData(await this.storage.load()).toData());
+  }
+
+  /** Sustituye todos los datos por `data` en una única escritura: o se guarda todo o nada. */
+  replaceData(data: StoreData): Promise<void> {
+    return this.lock(() => this.storage.save(InMemoryStore.fromData(data).toData()));
   }
 
   listBooks(): Promise<Book[]> {

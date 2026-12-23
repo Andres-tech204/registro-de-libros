@@ -11,19 +11,19 @@ const requiredText = (field: string) =>
 const LETTER = /\p{L}/u;
 const DIGIT = /\p{Nd}/u;
 /** Título o nombre: admite cifras y signos, pero necesita al menos una letra. */
-const titleText = (field: string) =>
+export const titleText = (field: string) =>
   requiredText(field).refine((text) => LETTER.test(text), { error: `${field} debe contener al menos una letra` });
 /** Nombre de persona (autor): al menos una letra y ninguna cifra; admite signos como . , ' -. */
-const personText = (field: string) =>
+export const personText = (field: string) =>
   requiredText(field)
     .refine((text) => !DIGIT.test(text), { error: `${field} no puede contener cifras`, abort: true })
     .refine((text) => LETTER.test(text), { error: `${field} debe contener al menos una letra` });
 
-const year = z.int({ error: 'year debe ser un número entero' });
-const rating = z.int({ error: 'rating debe ser un número entero' }).min(1, { error: 'rating debe estar entre 1 y 10' }).max(10, { error: 'rating debe estar entre 1 y 10' });
-const standalone = z.boolean({ error: 'standalone debe ser true o false' });
-const sagaId = z.string({ error: 'sagaId debe ser texto' }).min(1, { error: 'sagaId no puede estar vacío' });
-const order = z.number({ error: 'order debe ser un número' }).positive({ error: 'order debe ser mayor que 0' });
+export const year = z.int({ error: 'year debe ser un número entero' });
+export const rating = z.int({ error: 'rating debe ser un número entero' }).min(1, { error: 'rating debe estar entre 1 y 10' }).max(10, { error: 'rating debe estar entre 1 y 10' });
+export const standalone = z.boolean({ error: 'standalone debe ser true o false' });
+export const sagaId = z.string({ error: 'sagaId debe ser texto' }).min(1, { error: 'sagaId no puede estar vacío' });
+export const order = z.number({ error: 'order debe ser un número' }).positive({ error: 'order debe ser mayor que 0' });
 const managedBySagaEndpoints = (field: string) =>
   z.never({ error: `${field} no se puede cambiar aquí: usa PUT o DELETE /books/{id}/saga` }).optional();
 
@@ -57,10 +57,10 @@ export const assignSagaSchema = z.strictObject({
 
 export const REVIEW_MAX_LENGTH = 10000;
 
-const date = (field: string) =>
+export const date = (field: string) =>
   z.iso.date({ error: `${field} debe ser una fecha real con formato AAAA-MM-DD` });
 /** Reseña recortada; en blanco se guarda como null. */
-const review = z
+export const review = z
   .string({ error: 'review debe ser texto' })
   .trim()
   .max(REVIEW_MAX_LENGTH, { error: `review no puede superar ${REVIEW_MAX_LENGTH} caracteres` })

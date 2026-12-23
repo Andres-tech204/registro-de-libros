@@ -28,9 +28,9 @@ El puerto se configura con la variable `PORT` (por defecto `3000`).
 
 Con el servidor en marcha, abre **http://localhost:3000/** en el navegador.
 
-> **Tus datos se guardan en el dispositivo**, en el navegador donde abres la página, no en el servidor. Aún no
-> hay copia de seguridad: si borras los datos del navegador o cambias de dispositivo, se pierden. Exportar e
-> importar llegará con el cambio `add-data-backup`; hasta entonces, no la uses con datos que no quieras perder.
+> **Tus datos se guardan en el dispositivo**, en el navegador donde abres la página, no en el servidor. Si
+> borras los datos del navegador o cambias de dispositivo, se pierden: haz copias de seguridad con
+> «Exportar copia» (ver [Copia de seguridad](#copia-de-seguridad)).
 
 - **Libros:** formulario "Añadir libro" (título y autor obligatorios) con la opción **Lectura**: "Por leer",
   "Empezar a leer" (con la fecha de hoy) o "Ya lo leí" (fecha de fin opcional, nota y reseña). La lista se agrupa
@@ -49,6 +49,7 @@ Con el servidor en marcha, abre **http://localhost:3000/** en el navegador.
   - **Guardar orden** y **Sacar de la saga** en cada libro de la saga.
   - **Editar** y **Borrar**. Al borrar una saga, sus libros se conservan sin saga.
 - Todo borrado pide confirmación. Los errores se muestran junto a lo que falló, sin perder lo escrito.
+- **Copia de seguridad:** al final de la página, «Exportar copia» e «Importar copia» (ver abajo).
 
 La página la sirve el propio servidor desde `dist/web/`. Si no está compilada, `/` responde 404 y pide
 ejecutar `npm run build`; la API sigue funcionando.
@@ -68,6 +69,22 @@ ejecutar `npm run build`; la API sigue funcionando.
 - **Publicar:** `dist/web/` es una web estática con rutas relativas; funciona en una subcarpeta como
   `https://usuario.github.io/repo/`.
 - **Iconos:** se generan con `node scripts/make-icons.mjs` (sin dependencias) en `web/icons/`.
+
+### Copia de seguridad
+
+- **Exportar copia** descarga `mis-libros-AAAA-MM-DD.json` con todos los libros, lecturas y sagas del
+  dispositivo. Es un JSON legible; no está cifrado, así que guárdalo donde no lo vea quien no debe.
+- **Importar copia** **reemplaza todos** los datos del dispositivo por los del fichero:
+  1. Comprueba el fichero entero antes de tocar nada. Si no es una copia de esta app, es de una versión más
+     nueva o tiene datos que no cumplen las reglas, dice qué falla y dónde, y no cambia nada.
+  2. Pide confirmación con cuántos libros y sagas tienes y cuántos trae el fichero.
+  3. Descarga antes un respaldo de tus datos actuales, `mis-libros-respaldo-AAAA-MM-DD-HHMMSS.json` (si no
+     tienes datos, no hace falta). Si importaste el fichero equivocado, importa ese respaldo para volver atrás.
+  4. Reemplaza los datos de una sola vez: si no se puede guardar, quedan los anteriores.
+- **Pasar los datos a otro teléfono** o de `localhost` a la versión publicada: exporta en uno, lleva el fichero
+  al otro (correo, nube, cable…) e impórtalo allí.
+- **En iPhone**, con la app instalada, la descarga automática del respaldo puede no completarse. Antes de importar,
+  haz tú una copia con «Exportar copia» y comprueba que se guardó en Archivos.
 
 ### Capa de datos
 
@@ -180,16 +197,17 @@ Cualquier campo no reconocido en el cuerpo de una petición se rechaza con 400; 
 
 ## Subir el repositorio a GitHub
 
-El repositorio está listo para subirse tal cual: `node_modules/`, `dist/` y `coverage/` están en
+El repositorio ya está en https://github.com/Andres-tech204/registro-de-libros. Para subir una copia a otro
+repositorio, no hace falta preparar nada: `node_modules/`, `dist/` y `coverage/` están en
 `.gitignore`, y `.gitattributes` fija los finales de línea en LF.
 
 1. En GitHub, crea un repositorio **vacío** (sin README, licencia ni `.gitignore`). GitHub Pages es gratis en
    repositorios públicos; en privados necesita un plan de pago.
-2. Desde la carpeta del proyecto:
+2. Desde la carpeta del proyecto (la rama principal es `main`):
 
    ```bash
    git remote add origin https://github.com/USUARIO/REPO.git
-   git push -u origin master
+   git push -u origin main
    ```
 
 3. La publicación en GitHub Pages (un flujo de GitHub Actions que compila y publica `dist/web/`) se añadirá en

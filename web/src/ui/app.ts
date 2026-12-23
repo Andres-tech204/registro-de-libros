@@ -1,3 +1,11 @@
+import {
+  BackupError,
+  backupFileName,
+  type LibraryBackup,
+  parseBackup,
+  safetyBackupFileName,
+  serializeBackup,
+} from '../../../src/client/backup.js';
 import type {
   Book,
   BookChangesInput,
@@ -30,6 +38,19 @@ export interface AppDeps {
   confirm(message: string): boolean | Promise<boolean>;
   /** Fecha de hoy (AAAA-MM-DD) para rellenar los formularios de lectura. Por defecto, la del dispositivo. */
   today?: () => string;
+  /** Exportar y reemplazar todos los datos. Sin esto (o sin download/pickFile) no hay apartado de copia. */
+  backup?: LibraryBackup;
+  /** Descarga un fichero de texto con ese nombre. */
+  download?(fileName: string, text: string): void;
+  /** Pide al usuario un fichero; null si cancela. */
+  pickFile?(): Promise<{ name: string; text: string } | null>;
+  /** Fecha y hora actuales, para los nombres de las copias. Por defecto, las del dispositivo. */
+  now?: () => Date;
+}
+
+/** «5 libros y 2 sagas». */
+export function countLibrary(books: number, sagas: number): string {
+  return `${countBooks(books)} y ${sagas === 1 ? '1 saga' : `${sagas} sagas`}`;
 }
 
 export interface AppHandle {
@@ -62,6 +83,8 @@ interface State {
   historyOpen: Set<string>;
   /** Formulario de lectura abierto: `readingId` es null al empezar o registrar una nueva. */
   readingEdit: { bookId: string; readingId: string | null; form: FormHandle<ReadingFormValues> } | null;
+  /** Se está exportando o importando: los botones de copia quedan desactivados. */
+  backupBusy: boolean;
 }
 
 function toNewBook(v: BookFormValues): NewBookInput {
@@ -110,11 +133,15 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
     adding: null,
     historyOpen: new Set(),
     readingEdit: null,
+    backupBusy: false,
   };
 
   const globalAlert = h('div', { class: 'alert', role: 'alert' });
   const booksAlert = h('div', { class: 'alert', role: 'alert' });
   const sagasAlert = h('div', { class: 'alert', role: 'alert' });
+  const backupStatus = h('div', { class: 'notice', role: 'status' });
+  const backupAlert = h('div', { class: 'alert', role: 'alert' });
+  const now = deps.now ?? (() => new Date());
 
   // Los formularios de creación se crean una vez para no perder lo escrito al repintar.
   const newBookForm = bookForm({
@@ -644,6 +671,142 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
     );
   }
 
+  function backupMessage(kind: 'ok' | 'error', text: string, problems: string[] = []): void {
+    backupStatus.replaceChildren();
+    backupAlert.replaceChildren();
+    if (kind === 'ok') {
+      backupStatus.textContent = text;
+      return;
+    }
+    backupAlert.append(text);
+    if (problems.length > 0) backupAlert.append(h('ul', { class: 'problems' }, ...problems.map((p) => h('li', {}, p))));
+  }
+
+  async function withBackupBusy(task: () => Promise<void>): Promise<void> {
+    if (state.backupBusy) return;
+    state.backupBusy = true;
+    render();
+    try {
+      await task();
+    } finally {
+      state.backupBusy = false;
+      render();
+    }
+  }
+
+  function exportBackup(backup: LibraryBackup, download: (fileName: string, text: string) => void): Promise<void> {
+    return withBackupBusy(async () => {
+      backupMessage('ok', '');
+      try {
+        const data = await backup.exportData();
+        const at = now();
+        const fileName = backupFileName(at);
+        download(fileName, serializeBackup(data, at));
+        backupMessage('ok', `Se descargó la copia «${fileName}» con ${countLibrary(data.books.length, data.sagas.length)}.`);
+      } catch (error) {
+        backupMessage('error', `No se pudo hacer la copia. ${userMessage(error)}`);
+      }
+    });
+  }
+
+  async function importBackup(
+    backup: LibraryBackup,
+    download: (fileName: string, text: string) => void,
+    pickFile: () => Promise<{ name: string; text: string } | null>,
+  ): Promise<void> {
+    // El selector queda fuera del bloqueo: no todos los navegadores avisan si se cancela.
+    let file: { name: string; text: string } | null;
+    try {
+      file = await pickFile();
+    } catch {
+      backupMessage('error', 'No se pudo leer el fichero elegido.');
+      return;
+    }
+    if (!file) return;
+    const chosen = file;
+    await withBackupBusy(async () => {
+      backupMessage('ok', '');
+      const file = chosen;
+
+      let incoming: Awaited<ReturnType<typeof parseBackup>>;
+      try {
+        incoming = parseBackup(file.text);
+      } catch (error) {
+        if (error instanceof BackupError) backupMessage('error', error.message, error.problems);
+        else backupMessage('error', userMessage(error));
+        return;
+      }
+
+      let current: Awaited<ReturnType<LibraryBackup['exportData']>>;
+      try {
+        current = await backup.exportData();
+      } catch (error) {
+        backupMessage('error', `No se pudieron leer tus datos actuales; no se ha importado nada. ${userMessage(error)}`);
+        return;
+      }
+      const incomingCount = countLibrary(incoming.books.length, incoming.sagas.length);
+      const currentEmpty = current.books.length === 0 && current.sagas.length === 0;
+      const question = currentEmpty
+        ? `¿Importar «${file.name}» (${incomingCount})? Ahora no tienes libros ni sagas.`
+        : `¿Reemplazar tus datos actuales (${countLibrary(current.books.length, current.sagas.length)}) por los de «${file.name}» (${incomingCount})? ` +
+          'Antes se descargará un respaldo de tus datos actuales.';
+      if (!(await deps.confirm(question))) return;
+
+      // Lectura nueva justo antes de reemplazar: lo que se respalda es lo que se va a sustituir.
+      let before: typeof current;
+      try {
+        before = await backup.exportData();
+      } catch (error) {
+        backupMessage('error', `No se pudo hacer el respaldo de tus datos actuales; no se ha importado nada. ${userMessage(error)}`);
+        return;
+      }
+      let safetyName: string | null = null;
+      if (before.books.length > 0 || before.sagas.length > 0) {
+        const at = now();
+        safetyName = safetyBackupFileName(at);
+        download(safetyName, serializeBackup(before, at));
+      }
+
+      try {
+        await backup.replaceData(incoming);
+      } catch (error) {
+        backupMessage('error', `No se pudo importar la copia. Tus datos anteriores siguen intactos. ${userMessage(error)}`);
+        return;
+      }
+      await refresh();
+      backupMessage(
+        'ok',
+        `Copia importada: ${incomingCount}.${safetyName ? ` Tus datos anteriores se descargaron en «${safetyName}».` : ''}`,
+      );
+    });
+  }
+
+  /** Apartado «Copia de seguridad», si la app tiene con qué exportar e importar. */
+  function backupSection(): HTMLElement | null {
+    const { backup, download, pickFile } = deps;
+    if (!backup || !download || !pickFile) return null;
+    const busy = state.backupBusy;
+    return h(
+      'section',
+      { class: 'panel backup', 'aria-labelledby': 'backup-title' },
+      h('h2', { id: 'backup-title' }, 'Copia de seguridad'),
+      h(
+        'p',
+        { class: 'hint' },
+        'La copia guarda en un fichero todos los libros, lecturas y sagas de este dispositivo. ' +
+          'Importar una copia reemplaza los datos actuales; antes se descarga un respaldo de ellos.',
+      ),
+      h(
+        'div',
+        { class: 'actions' },
+        h('button', { type: 'button', class: 'primary', disabled: busy, onclick: () => void exportBackup(backup, download) }, 'Exportar copia'),
+        h('button', { type: 'button', disabled: busy, onclick: () => void importBackup(backup, download, pickFile) }, 'Importar copia'),
+      ),
+      backupStatus,
+      backupAlert,
+    );
+  }
+
   function render(): void {
     // Lo que se estaba editando puede haber desaparecido (por ejemplo, borrado en otra pestaña).
     if (state.editingBook && !state.books.some((b) => b.id === state.editingBook?.id)) state.editingBook = null;
@@ -666,7 +829,7 @@ export async function mountApp(root: HTMLElement, deps: AppDeps): Promise<AppHan
     const banner = updateBanner();
     // Sin datos cargados no se muestran listas: "Todavía no hay libros" sería falso.
     if (!state.loaded) root.replaceChildren(...present(banner, globalAlert));
-    else root.replaceChildren(...present(banner, globalAlert, booksSection(), sagasSection()));
+    else root.replaceChildren(...present(banner, globalAlert, booksSection(), sagasSection(), backupSection()));
   }
 
   /** Franja de versión nueva, si la hay. */

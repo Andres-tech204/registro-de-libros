@@ -45,7 +45,7 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #7fb69a; outline-offset: 1px; }
 
-.alert { border-radius: 6px; padding: 0.5rem 0.7rem; background: #fdecea; color: var(--danger); }
+.alert { border-radius: 6px; padding: 0.5rem 0.7rem; background: #fdecea; color: var(--danger); overflow-wrap: anywhere; }
 .alert:empty { display: none; }
 .field-error { color: var(--danger); font-size: 0.85rem; }
 .field-error:empty { display: none; }
@@ -74,4 +74,7 @@ ol.readings > li.current { border-color: var(--accent); background: var(--select
 .review { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .update-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 0.8rem; border: 1px solid var(--accent); border-radius: 10px; background: var(--selected); }
-@media (min-width: 800px) { .update-banner, main > .alert { grid-column: 1 / -1; } }
+@media (min-width: 800px) { .update-banner, main > .alert, section.backup { grid-column: 1 / -1; } }
+.notice { border-radius: 6px; padding: 0.5rem 0.7rem; background: var(--selected); overflow-wrap: anywhere; }
+.notice:empty { display: none; }
+ul.problems { margin: 0.4rem 0 0; padding-left: 1.2rem; }
