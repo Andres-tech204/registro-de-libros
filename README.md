@@ -2,9 +2,8 @@
 
 Diario de lectura personal: libros, sagas y el historial de cada lectura. Tiene dos partes:
 
-- **App web instalable (PWA):** funciona sin conexión y guarda los datos en el propio dispositivo. Está
-  publicada en **https://andres-tech204.github.io/registro-de-libros/** (ver
-  [Publicar en GitHub Pages](#publicar-en-github-pages)).
+- **App web instalable (PWA):** funciona sin conexión y guarda los datos en el propio dispositivo. Se puede
+  publicar como web estática (`dist/web/`); aún no está publicada.
 - **API REST** en Node.js + TypeScript, con documentación Swagger. Sus datos se guardan **en memoria** y se
   pierden al reiniciar el proceso; sirve para desarrollo y pruebas.
 
@@ -27,9 +26,8 @@ El puerto se configura con la variable `PORT` (por defecto `3000`).
 
 ## Página web
 
-Para usarla, abre **https://andres-tech204.github.io/registro-de-libros/** e instálala (ver
-[Instalar la app en el teléfono](#instalar-la-app-en-el-teléfono)). En desarrollo, con el servidor en marcha,
-abre **http://localhost:3000/**.
+Con el servidor en marcha, abre **http://localhost:3000/** en el navegador. Para instalarla en el teléfono
+hace falta publicarla por HTTPS (ver [Instalar la app en el teléfono](#instalar-la-app-en-el-teléfono)).
 
 > **Tus datos se guardan en el dispositivo**, en el navegador donde abres la página, no en el servidor. Si
 > borras los datos del navegador o cambias de dispositivo, se pierden: haz copias de seguridad con
@@ -204,8 +202,7 @@ El repositorio ya está en https://github.com/Andres-tech204/registro-de-libros.
 repositorio, no hace falta preparar nada: `node_modules/`, `dist/` y `coverage/` están en
 `.gitignore`, y `.gitattributes` fija los finales de línea en LF.
 
-1. En GitHub, crea un repositorio **vacío** (sin README, licencia ni `.gitignore`). GitHub Pages es gratis en
-   repositorios públicos; en privados necesita un plan de pago.
+1. En GitHub, crea un repositorio **vacío** (sin README, licencia ni `.gitignore`).
 2. Desde la carpeta del proyecto (la rama principal es `main`):
 
    ```bash
@@ -213,37 +210,13 @@ repositorio, no hace falta preparar nada: `node_modules/`, `dist/` y `coverage/`
    git push -u origin main
    ```
 
-3. Para publicar la página, activa GitHub Pages (ver la sección siguiente).
 
 Ten en cuenta que los commits llevan el nombre y el correo configurados en git, y en un repositorio público
 cualquiera puede verlos.
 
-## Publicar en GitHub Pages
+## Instalar la app en el teléfono
 
-El flujo `.github/workflows/pages.yml` («Comprobar y publicar») hace esto:
-
-| Cuándo | Qué hace |
-|--------|----------|
-| Push a `main` | Pasa typecheck, lint y tests, compila y, si todo va bien, publica `dist/web/` en Pages. |
-| Pull request hacia `main` | Las mismas comprobaciones y la compilación, **sin publicar**. El resultado se ve en el pull request. |
-| A mano (*Actions → Comprobar y publicar → Run workflow*, rama `main`) | Igual que un push: útil si una publicación falló por un problema de GitHub. |
-| Push a otra rama | Nada. |
-
-- **Si algo falla, no se publica** y sigue en línea la versión anterior. El commit aparece con una ❌ en GitHub;
-  en la pestaña *Actions* se ve qué paso falló y su salida.
-- Solo se publica la página (`index.html`, `app.js`, estilos, manifiesto, iconos y service worker). La API,
-  Swagger y el código fuente no se publican.
-- Cada versión publicada llega a la app instalada como «Hay una versión nueva».
-
-**Activarlo (una sola vez):**
-
-1. El repositorio debe ser **público** (Pages en repositorios privados necesita un plan de pago).
-2. En GitHub: *Settings → Pages → Build and deployment → Source:* elige **GitHub Actions**.
-3. Haz push a `main` o lánzalo a mano desde *Actions*. Si la primera ejecución falló en «Publicar en GitHub
-   Pages» porque Pages aún no estaba activado, vuelve a lanzarla.
-4. Al terminar en verde, la app está en **https://andres-tech204.github.io/registro-de-libros/**.
-
-### Instalar la app en el teléfono
+Hace falta abrir la versión publicada por **HTTPS** (aún no está publicada).
 
 - **Android (Chrome):** abre la dirección → menú ⋮ → «Instalar aplicación» (o «Añadir a pantalla de inicio»).
 - **iPhone (Safari):** abre la dirección en **Safari** (no en otro navegador) → botón Compartir →
