@@ -1,8 +1,11 @@
-# API de libros y sagas
+# Mis libros y sagas
 
-API REST en Node.js + TypeScript para registrar libros y las sagas a las que pertenecen, con una página web
-sencilla para gestionarlos desde el navegador.
-Los datos se guardan **en memoria**: se pierden al reiniciar el proceso.
+Diario de lectura personal: libros, sagas y el historial de cada lectura. Tiene dos partes:
+
+- **App web instalable (PWA):** funciona sin conexión y guarda los datos en el propio dispositivo. Se puede
+  publicar como web estática, por ejemplo en GitHub Pages.
+- **API REST** en Node.js + TypeScript, con documentación Swagger. Sus datos se guardan **en memoria** y se
+  pierden al reiniciar el proceso; sirve para desarrollo y pruebas.
 
 ## Instalación y scripts
 
@@ -50,15 +53,32 @@ Con el servidor en marcha, abre **http://localhost:3000/** en el navegador.
 La página la sirve el propio servidor desde `dist/web/`. Si no está compilada, `/` responde 404 y pide
 ejecutar `npm run build`; la API sigue funcionando.
 
-### Capa de datos (preparada para una PWA)
+### App instalable y sin conexión (PWA)
+
+- **Dónde están los datos:** en el almacenamiento del navegador (IndexedDB) del dispositivo. La página y la API
+  tienen **datos separados**: lo que crees en la página no aparece en `/books` ni en Swagger, y al revés.
+  Cada dirección (`localhost:3000`, la versión publicada…) tiene sus propios datos.
+- **Instalar:** hace falta abrirla por **HTTPS** (o en `localhost`). En Android (Chrome), menú ⋮ →
+  «Instalar aplicación»; en iPhone (Safari), Compartir → «Añadir a pantalla de inicio». Por HTTP en la red local
+  la página funciona, pero no se instala ni funciona sin conexión.
+- **Sin conexión:** `npm run build` genera en `dist/web/` un service worker que guarda la página, los estilos,
+  el manifiesto y los iconos. `npm run dev` no lo activa, para que los cambios se vean al recargar.
+- **Versiones nuevas:** al publicar una versión, la app instalada muestra «Hay una versión nueva» con el botón
+  «Actualizar».
+- **Publicar:** `dist/web/` es una web estática con rutas relativas; funciona en una subcarpeta como
+  `https://usuario.github.io/repo/`.
+- **Iconos:** se generan con `node scripts/make-icons.mjs` (sin dependencias) en `web/icons/`.
+
+### Capa de datos
 
 La interfaz no llama a la API directamente: recibe un **cliente** (`LibraryClient`, en
 `src/client/library-client.ts`) y solo usa sus métodos (`listBooks`, `createBook`, `assignToSaga`…).
 
 | Implementación | Dónde | Uso |
 |----------------|-------|-----|
-| `HttpLibraryClient` | `src/client/http-client.ts` | La de hoy: llama a la API con `fetch`. |
+| `HttpLibraryClient` | `src/client/http-client.ts` | Llama a la API con `fetch`. |
 | `MemoryLibraryClient` | `src/client/memory-client.ts` | Sin servidor: usa en el navegador las mismas validaciones y reglas que la API. La usan los tests de la interfaz. |
+| `LocalLibraryClient` | `src/client/local-client.ts` | **La que usa la página:** guarda los datos en el dispositivo (IndexedDB) con las mismas reglas. |
 
 Las tres pasan la misma batería de tests de contrato (`test/client/contract.ts`), y la elección se hace en un
 único sitio, `web/src/main.ts`. El cliente local, en cada operación, carga los datos guardados, aplica la
@@ -157,6 +177,26 @@ Cualquier campo no reconocido en el cuerpo de una petición se rechaza con 400; 
 - Repetir la misma saga y el mismo orden que el libro ya tiene → 409.
 - Sacar de su saga un libro que no está en ninguna → 409.
 - Al borrar una saga, sus libros no se borran: quedan con `sagaId` y `order` a `null`.
+
+## Subir el repositorio a GitHub
+
+El repositorio está listo para subirse tal cual: `node_modules/`, `dist/` y `coverage/` están en
+`.gitignore`, y `.gitattributes` fija los finales de línea en LF.
+
+1. En GitHub, crea un repositorio **vacío** (sin README, licencia ni `.gitignore`). GitHub Pages es gratis en
+   repositorios públicos; en privados necesita un plan de pago.
+2. Desde la carpeta del proyecto:
+
+   ```bash
+   git remote add origin https://github.com/USUARIO/REPO.git
+   git push -u origin master
+   ```
+
+3. La publicación en GitHub Pages (un flujo de GitHub Actions que compila y publica `dist/web/`) se añadirá en
+   un cambio aparte.
+
+Ten en cuenta que los commits llevan el nombre y el correo configurados en git, y en un repositorio público
+cualquiera puede verlos.
 
 ## Deuda técnica
 

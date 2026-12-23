@@ -2,7 +2,7 @@
   "name": "books-sagas-api",
   "version": "0.1.0",
   "private": true,
-  "description": "API REST en memoria para registrar libros y sagas",
+  "description": "Diario de lectura de libros y sagas: app web instalable sin conexión y API REST",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
