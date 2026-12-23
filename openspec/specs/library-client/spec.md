@@ -55,12 +55,16 @@ Cuando una operación incumpla una regla, el cliente SHALL rechazar la promesa c
 - **WHEN** la implementación HTTP no puede contactar con el servidor
 - **THEN** la operación se rechaza con `code` igual a `NETWORK_ERROR` y un mensaje comprensible
 
+#### Scenario: Error de almacenamiento
+- **WHEN** la implementación local no puede guardar en el dispositivo
+- **THEN** la operación se rechaza con `code` igual a `STORAGE_ERROR`, un mensaje comprensible, y los datos quedan como estaban
+
 ### Requirement: Implementaciones intercambiables
-SHALL existir una implementación HTTP, que usa la API del mismo origen, y una implementación en memoria, que aplica las mismas validaciones y reglas de negocio sin servidor. Ambas SHALL superar la misma batería de tests de contrato, que cubre las operaciones y los errores de este contrato.
+SHALL existir una implementación HTTP, que usa la API del mismo origen; una implementación en memoria, que aplica las mismas validaciones y reglas de negocio sin servidor; y una implementación local, que aplica esas mismas reglas y guarda los datos en el dispositivo. Las tres SHALL superar la misma batería de tests de contrato, que cubre las operaciones y los errores de este contrato.
 
 #### Scenario: Misma batería, dos implementaciones
-- **WHEN** se ejecuta la batería de tests de contrato contra la implementación HTTP (con la API en marcha) y contra la implementación en memoria
-- **THEN** ambas la superan sin excepciones específicas para ninguna de las dos
+- **WHEN** se ejecuta la batería de tests de contrato contra la implementación HTTP (con la API en marcha), contra la implementación en memoria y contra la implementación local
+- **THEN** las tres la superan sin excepciones específicas para ninguna
 
 #### Scenario: Implementación HTTP de mismo origen
 - **WHEN** la implementación HTTP hace una petición
